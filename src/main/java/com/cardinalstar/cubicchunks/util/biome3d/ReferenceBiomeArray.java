@@ -4,11 +4,13 @@ import java.util.Arrays;
 
 import net.minecraft.world.biome.BiomeGenBase;
 
+import org.jetbrains.annotations.Nullable;
+
+/// A [BiomeArray] that stores a reference per position. It can hold any number of distinct biomes, at the cost of
+/// being the largest representation.
 public class ReferenceBiomeArray implements BiomeArray {
 
-    private BiomeGenBase def = null;
-
-    private final BiomeGenBase[] data = new BiomeGenBase[16 * 16 * 16];
+    private final BiomeGenBase[] data = new BiomeGenBase[SIZE];
 
     @Override
     public boolean isEmpty() {
@@ -20,36 +22,17 @@ public class ReferenceBiomeArray implements BiomeArray {
     }
 
     @Override
-    public int size() {
-        return 16 * 16 * 16;
+    public void fill(@Nullable BiomeGenBase value) {
+        Arrays.fill(data, value);
     }
 
     @Override
-    public void clear() {
-        Arrays.fill(data, null);
+    public void put(int index, @Nullable BiomeGenBase value) {
+        data[index] = value;
     }
 
     @Override
-    public BiomeGenBase put(int key, BiomeGenBase value) {
-        data[key] = value;
-
-        return null;
-    }
-
-    @Override
-    public BiomeGenBase get(int key) {
-        BiomeGenBase biome = data[key];
-
-        return biome == null ? def : biome;
-    }
-
-    @Override
-    public void defaultReturnValue(BiomeGenBase rv) {
-        def = rv;
-    }
-
-    @Override
-    public BiomeGenBase defaultReturnValue() {
-        return def;
+    public @Nullable BiomeGenBase get(int index) {
+        return data[index];
     }
 }

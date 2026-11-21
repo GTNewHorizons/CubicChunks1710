@@ -70,15 +70,15 @@ public class BiomeTests {
         XSTR rng = new XSTR(5);
 
         DynamicBiomeArray array = new DynamicBiomeArray();
-        BiomeGenBase[] input = new BiomeGenBase[array.size()];
+        BiomeGenBase[] input = new BiomeGenBase[BiomeArray.SIZE];
 
-        for (int i = 0; i < array.size(); i++) {
+        for (int i = 0; i < BiomeArray.SIZE; i++) {
             BiomeGenBase biome = rng.nextBoolean() ? BiomeGenBase.birchForest : BiomeGenBase.coldBeach;
             input[i] = biome;
             array.put(i, biome);
         }
 
-        for (int i = 0; i < array.size(); i++) {
+        for (int i = 0; i < BiomeArray.SIZE; i++) {
             Assertions.assertEquals(
                 input[i],
                 array.get(i),
@@ -97,7 +97,7 @@ public class BiomeTests {
         array.write(buffer);
         array2.read(buffer);
 
-        for (int i = 0; i < array.size(); i++) {
+        for (int i = 0; i < BiomeArray.SIZE; i++) {
             Assertions.assertEquals(
                 array.get(i),
                 array2.get(i),
@@ -107,6 +107,75 @@ public class BiomeTests {
                     + " but "
                     + array.get(i).biomeName
                     + " was expected");
+        }
+    }
+
+    @Test
+    public void dynamicArrayOverflowsPalette() {
+        DynamicBiomeArray array = new DynamicBiomeArray();
+        BiomeGenBase[] input = new BiomeGenBase[BiomeArray.SIZE];
+
+        for (int i = 0; i < BiomeArray.SIZE; i++) {
+            BiomeGenBase biome = BiomeGenBase.getBiome(i % 20);
+            input[i] = biome;
+            array.put(i, biome);
+        }
+
+        assertMatches(input, array, "array");
+        assertMatches(input, roundTrip(array), "serialization");
+    }
+
+    @Test
+    public void dynamicArrayKeepsUnsetPositions() {
+        DynamicBiomeArray array = new DynamicBiomeArray();
+        BiomeGenBase[] input = new BiomeGenBase[BiomeArray.SIZE];
+
+        for (int i = 0; i < BiomeArray.SIZE; i += 3) {
+            input[i] = BiomeGenBase.desert;
+            array.put(i, BiomeGenBase.desert);
+        }
+
+        assertMatches(input, array, "array");
+        assertMatches(input, roundTrip(array), "serialization");
+    }
+
+    @Test
+    public void dynamicArrayFill() {
+        DynamicBiomeArray array = new DynamicBiomeArray();
+        BiomeGenBase[] input = new BiomeGenBase[BiomeArray.SIZE];
+
+        array.put(7, BiomeGenBase.desert);
+        array.fill(BiomeGenBase.jungle);
+        java.util.Arrays.fill(input, BiomeGenBase.jungle);
+
+        assertMatches(input, array, "fill");
+        assertMatches(input, roundTrip(array), "serialization");
+
+        array.put(7, BiomeGenBase.desert);
+        input[7] = BiomeGenBase.desert;
+
+        assertMatches(input, array, "put after fill");
+
+        array.clear();
+
+        Assertions.assertTrue(array.isEmpty(), "array should be empty after clear");
+        Assertions.assertNull(array.get(7));
+    }
+
+    private static DynamicBiomeArray roundTrip(DynamicBiomeArray array) {
+        CCPacketBuffer buffer = new CCPacketBuffer(Unpooled.buffer());
+
+        array.write(buffer);
+
+        DynamicBiomeArray copy = new DynamicBiomeArray();
+        copy.read(buffer);
+
+        return copy;
+    }
+
+    private static void assertMatches(BiomeGenBase[] expected, DynamicBiomeArray actual, String stage) {
+        for (int i = 0; i < expected.length; i++) {
+            Assertions.assertSame(expected[i], actual.get(i), stage + ": index " + i);
         }
     }
 }

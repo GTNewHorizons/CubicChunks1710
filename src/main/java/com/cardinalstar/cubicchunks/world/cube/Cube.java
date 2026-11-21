@@ -431,7 +431,7 @@ public class Cube implements ICube {
 
         if (biome == null) {
             biome = this.getColumn()
-                .getBiomeGenForWorldCoords(biomeX, biomeY, world.provider.worldChunkMgr);
+                .getBiomeGenForWorldCoords(biomeX, biomeZ, world.provider.worldChunkMgr);
         }
 
         return biome;

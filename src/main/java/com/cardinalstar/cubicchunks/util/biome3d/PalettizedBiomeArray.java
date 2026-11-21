@@ -4,22 +4,24 @@ import java.util.Arrays;
 
 import net.minecraft.world.biome.BiomeGenBase;
 
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+/// A [BiomeArray] that stores 4-bit indices into a palette. Palette index 0 is always null, which leaves room for 15
+/// distinct biomes. Storing a 16th throws a [PaletteFullError], which indicates that the data must be migrated to a
+/// [ReferenceBiomeArray].
 public class PalettizedBiomeArray implements BiomeArray {
 
-    private final boolean[] usedPaletteIndices = new boolean[16];
-    private final BiomeGenBase[] palette = new BiomeGenBase[16];
-    private final Object2IntOpenHashMap<BiomeGenBase> paletteReversed = new Object2IntOpenHashMap<>();
+    private static final int PALETTE_SIZE = 16;
+
+    private final boolean[] usedPaletteIndices = new boolean[PALETTE_SIZE];
+    private final BiomeGenBase[] palette = new BiomeGenBase[PALETTE_SIZE];
+
+    private final byte[] nibbleArray = new byte[SIZE / 2];
 
     public PalettizedBiomeArray() {
-        paletteReversed.defaultReturnValue(-1);
-        paletteReversed.put(null, 0);
-        palette[0] = null;
         usedPaletteIndices[0] = true;
     }
-
-    private final byte[] nibbleArray = new byte[16 * 16 * 16 / 2];
 
     @Override
     public boolean isEmpty() {
@@ -36,42 +38,11 @@ public class PalettizedBiomeArray implements BiomeArray {
     }
 
     @Override
-    public BiomeGenBase put(int key, BiomeGenBase value) {
-        int paletteIndex = paletteReversed.getInt(value);
+    public void put(int key, @Nullable BiomeGenBase value) {
+        int paletteIndex = indexOf(value);
 
         if (paletteIndex == -1) {
-            int free = -1;
-
-            for (int i = 0; i < usedPaletteIndices.length; i++) {
-                boolean b = usedPaletteIndices[i];
-
-                if (b) continue;
-
-                free = i;
-                break;
-            }
-
-            if (free >= 16) {
-                cleanPalette();
-
-                for (int i = 0; i < usedPaletteIndices.length; i++) {
-                    boolean b = usedPaletteIndices[i];
-
-                    if (b) continue;
-
-                    free = i;
-                    break;
-                }
-
-                if (free >= 16) {
-                    throw new PaletteFullError();
-                }
-            }
-
-            paletteIndex = free;
-            palette[free] = value;
-            paletteReversed.put(value, free);
-            usedPaletteIndices[paletteIndex] = true;
+            paletteIndex = allocate(value);
         }
 
         byte b = nibbleArray[key >> 1];
@@ -83,12 +54,10 @@ public class PalettizedBiomeArray implements BiomeArray {
         }
 
         nibbleArray[key >> 1] = b;
-
-        return null;
     }
 
     @Override
-    public BiomeGenBase get(int key) {
+    public @Nullable BiomeGenBase get(int key) {
         int index = key >> 1;
 
         int id = (key & 1) == 0 ? (this.nibbleArray[index] & 0xF) : (this.nibbleArray[index] >> 4 & 0xF);
@@ -96,45 +65,55 @@ public class PalettizedBiomeArray implements BiomeArray {
         return palette[id];
     }
 
-    @Override
-    public void defaultReturnValue(BiomeGenBase rv) {
-        paletteReversed.removeInt(defaultReturnValue());
+    /// A linear scan is faster than hashing for a palette this small.
+    private int indexOf(@Nullable BiomeGenBase value) {
+        if (value == null) return 0;
 
-        palette[0] = rv;
+        for (int i = 0; i < PALETTE_SIZE; i++) {
+            if (usedPaletteIndices[i] && palette[i] == value) return i;
+        }
 
-        paletteReversed.put(rv, 0);
+        return -1;
     }
 
-    @Override
-    public BiomeGenBase defaultReturnValue() {
-        return palette[0];
+    /// Adds `value` to the palette, reclaiming slots that are no longer referenced if needed.
+    /// Throws [PaletteFullError] when every slot is still referenced.
+    private int allocate(@NotNull BiomeGenBase value) {
+        int free = findFreeIndex();
+
+        if (free == -1) {
+            cleanPalette();
+            free = findFreeIndex();
+        }
+
+        if (free == -1) throw new PaletteFullError();
+
+        palette[free] = value;
+        usedPaletteIndices[free] = true;
+
+        return free;
     }
 
+    private int findFreeIndex() {
+        for (int i = 0; i < PALETTE_SIZE; i++) {
+            if (!usedPaletteIndices[i]) return i;
+        }
+
+        return -1;
+    }
+
+    /// Releases every palette slot that no position references. Slot 0 (null) is never released.
     public void cleanPalette() {
         Arrays.fill(usedPaletteIndices, false);
         usedPaletteIndices[0] = true;
 
         for (byte b : nibbleArray) {
-            int lower = b & 0xF;
-            int upper = (b >> 4) & 0xF;
-
-            usedPaletteIndices[lower] = true;
-            usedPaletteIndices[upper] = true;
+            usedPaletteIndices[b & 0xF] = true;
+            usedPaletteIndices[(b >> 4) & 0xF] = true;
         }
 
-        paletteReversed.clear();
-
-        // default biome
-        paletteReversed.put(palette[0], 0);
-
-        for (int i = 1; i < 16; i++) {
-            if (!usedPaletteIndices[i]) {
-                palette[i] = null;
-            } else {
-                if (palette[i] != null) {
-                    paletteReversed.put(palette[i], i);
-                }
-            }
+        for (int i = 1; i < PALETTE_SIZE; i++) {
+            if (!usedPaletteIndices[i]) palette[i] = null;
         }
     }
 }
