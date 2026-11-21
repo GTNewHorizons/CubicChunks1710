@@ -93,10 +93,13 @@ public final class CCAPI {
     /// [com.cardinalstar.cubicchunks.api.worldgen.IWorldGenerator#predictBiome3D(int, int, int)] is used.
     /// 3. Otherwise the 2D biome is used, from the column if it is loaded or from the biome generator if not.
     ///
+    /// Worlds without a cubic chunk provider, such as mods' fake worlds, only have 2D biomes and use
+    /// [World#getBiomeGenForCoords(int, int)].
+    ///
     /// Assumption: called on the world's own thread, since the cube cache is not thread-safe.
     @NotNull
     public static BiomeGenBase getBiome3D(World world, int x, int y, int z) {
-        ICubeProvider cubeCache = ((ICubicWorld) world).getCubeCache();
+        if (!(world.getChunkProvider() instanceof ICubeProvider cubeCache)) return world.getBiomeGenForCoords(x, z);
 
         ICube cube = cubeCache.getLoadedCube(blockToCube(x), blockToCube(y), blockToCube(z));
 

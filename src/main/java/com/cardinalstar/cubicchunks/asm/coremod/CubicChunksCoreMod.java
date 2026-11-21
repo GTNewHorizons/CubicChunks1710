@@ -77,7 +77,8 @@ public class CubicChunksCoreMod implements IFMLLoadingPlugin, IEarlyMixinLoader 
 
     @Override
     public String[] getASMTransformerClass() {
-        return new String[] { "com.cardinalstar.cubicchunks.asm.transformer.AddEmptyConstructorToChunk" };
+        return new String[] { "com.cardinalstar.cubicchunks.asm.transformer.AddEmptyConstructorToChunk",
+            "com.cardinalstar.cubicchunks.asm.transformer.biome3d.Biome3DTransformer" };
     }
 
     @Nullable
