@@ -82,5 +82,5 @@ public interface ILightingManager {
 
     void onHeightUpdate(int x, int y, int z);
 
-    void doFirstLight(ICube cube);
+    void doFirstLight(Cube cube);
 }

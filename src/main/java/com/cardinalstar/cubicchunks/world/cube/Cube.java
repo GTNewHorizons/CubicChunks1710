@@ -72,7 +72,6 @@ import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
 import com.cardinalstar.cubicchunks.server.SpawnCubes;
 import com.cardinalstar.cubicchunks.util.AddressTools;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
-import com.cardinalstar.cubicchunks.util.Coords;
 import com.cardinalstar.cubicchunks.util.CubePos;
 import com.cardinalstar.cubicchunks.util.TicketList;
 import com.cardinalstar.cubicchunks.util.biome3d.DynamicBiomeArray;
@@ -83,7 +82,6 @@ import com.cardinalstar.cubicchunks.world.cube.blockview.IBlockView;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
 import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
 import com.gtnewhorizon.gtnhlib.blockpos.BlockPos;
-
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceArrayMap;
 import lombok.Getter;
 import lombok.Setter;
@@ -304,7 +302,7 @@ public class Cube implements ICube {
         return getCachedLightFor(lightType, x, y, z);
     }
 
-    public int getCachedLightFor(EnumSkyBlock type, int xPos, int yPos, int zPos) {
+    public final int getCachedLightFor(EnumSkyBlock type, int xPos, int yPos, int zPos) {
         int x = blockToLocal(xPos);
         int y = blockToLocal(yPos);
         int z = blockToLocal(zPos);
@@ -328,7 +326,14 @@ public class Cube implements ICube {
 
     @Override
     public void setLightFor(EnumSkyBlock lightType, int x, int y, int z, int light) {
-        column.setLightValue(lightType, Coords.blockToLocal(x), y, Coords.blockToLocal(z), light);
+        switch (lightType) {
+            case Sky -> {
+                if (!this.world.provider.hasNoSky) {
+                    getOrCreateStorage().setExtSkylightValue(x & 0xF, y & 15, z & 0xF, light);
+                }
+            }
+            case Block -> getOrCreateStorage().setExtBlocklightValue(x & 0xF, y & 15, z & 0xF, light);
+        }
     }
 
     /**
@@ -541,8 +546,8 @@ public class Cube implements ICube {
         this.isModified = true;
         this.storage = ebs;
         if (ebs != null) {
-            ((ICubicWorldInternal) world).getLightingManager()
-                .onCreateCubeStorage(this, ebs);
+//            ((ICubicWorldInternal) world).getLightingManager()
+//                .onCreateCubeStorage(this, ebs);
         }
 
         installIntoChunk();

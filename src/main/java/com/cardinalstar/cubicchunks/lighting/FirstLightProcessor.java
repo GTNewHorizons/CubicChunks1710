@@ -59,7 +59,7 @@ public class FirstLightProcessor {
      *
      * @param cube the cube whose skylight is to be initialized
      */
-    public void diffuseSkylight(ICube cube) {
+    public void diffuseSkylight(Cube cube) {
         ILightingManager lm = ((ICubicWorldInternal) cube.getWorld()).getLightingManager();
 
         ICubeLoader loader = ((ICubicWorldInternal.Server) cube.getWorld()).getCubeCache()
@@ -78,8 +78,6 @@ public class FirstLightProcessor {
         int bYMax = bY + 15;
 
         boolean isCubeEmpty = cube.isEmpty();
-
-        loader.cacheCubes(cX, cY, cZ, 1, 2, 1);
 
         ExtendedBlockStorage storage = cube.getStorage();
 
@@ -100,10 +98,10 @@ public class FirstLightProcessor {
         }
 
         if (cube.getWorld().provider.hasNoSky) {
-            loader.uncacheCubes();
-
             return;
         }
+
+        storage = cube.getOrCreateStorage();
 
         // Cache min/max Y, generating them may be expensive
         int[] minBlockYArr = new int[Cube.SIZE * Cube.SIZE];
@@ -148,16 +146,16 @@ public class FirstLightProcessor {
 
                     for (int yPos = minY; yPos <= bYMax; yPos++) {
                         if (yPos >= minInstantFill && yPos <= maxInstantFill) {
-                            cube.setLightFor(EnumSkyBlock.Sky, bX + lX, yPos, bZ + lZ, 15);
+                            storage.setExtSkylightValue(lX, yPos & 0xF, lZ, 15);
                         } else if (!isCubeEmpty && isEdge && yPos > stagingTopBlock) {
                             // Above-terrain edge blocks have unambiguous sky access within their
                             // own column. Instant-fill like vanilla instead of deferring to
                             // Phosphor, otherwise the client would see sky=0 on the border until
                             // the client lighting engine updates those blocks.
-                            cube.setLightFor(EnumSkyBlock.Sky, bX + lX, yPos, bZ + lZ, 15);
+                            storage.setExtSkylightValue(lX, yPos & 0xF, lZ, 15);
                         } else {
                             if (isEdge) {
-                                cube.setLightFor(EnumSkyBlock.Sky, bX + lX, yPos, bZ + lZ, 0);
+                                storage.setExtSkylightValue(lX, yPos & 0xF, lZ, 0);
                             }
                             lm.checkLightFor(EnumSkyBlock.Sky, bX + lX, yPos, bZ + lZ);
                         }
@@ -269,7 +267,7 @@ public class FirstLightProcessor {
                 // Fully opaque: cannot receive or emit sky light. initSkylightForSection may have
                 // set sky=15 here when staging was empty at EBS creation; zero it directly so
                 // adjacent air blocks don't read a wrong neighbor value and brighten incorrectly.
-                cube.setLightFor(EnumSkyBlock.Sky, posX, blockY, posZ, 0);
+                storage.setExtSkylightValue(localX, blockY & 0xF, localZ, 0);
             }
         }
     }

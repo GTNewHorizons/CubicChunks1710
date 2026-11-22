@@ -41,6 +41,7 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import org.joml.Vector3i;
 
 import com.cardinalstar.cubicchunks.CubicChunks;
+import com.cardinalstar.cubicchunks.lighting.BlockOpacities;
 import com.cardinalstar.cubicchunks.util.DirectionUtils;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
@@ -102,6 +103,7 @@ public class PhosphorLightEngine {
 
     @Nullable
     private Cube curCube;
+    private BlockOpacities curOpacities;
     private int curCubeX, curCubeY, curCubeZ;
 
     // Cached data about the neighbors of the cursor, valid until the cursor moves
@@ -348,7 +350,7 @@ public class PhosphorLightEngine {
     private void darkenCursor(final int curLight, final EnumSkyBlock lightType) {
         final Block block = LightingEngineHelpers.posToBlock(this.curPosX, this.curPosY, this.curPosZ, this.curCube);
         final int luminosity = this.getCursorLuminosity(block, lightType);
-        final int opacity = this.getCursorOpacity(block, luminosity);
+        final int opacity = this.getCursorOpacity();
 
         // we didn't become darker, so we need to re-set our initial light value (was set to 0) and notify neighbors
         // do not spread to neighbors immediately to avoid scheduling multiple times
@@ -471,7 +473,7 @@ public class PhosphorLightEngine {
         final Block block = LightingEngineHelpers.posToBlock(this.curPosX, this.curPosY, this.curPosZ, this.curCube);
         final int luminosity = this.getCursorLuminosity(block, lightType);
 
-        return this.calculateNewLightFromCursor(luminosity, this.getCursorOpacity(block, luminosity), lightType);
+        return this.calculateNewLightFromCursor(luminosity, this.getCursorOpacity(), lightType);
     }
 
     private int calculateNewLightFromCursor(final int luminosity, final int opacity, final EnumSkyBlock lightType) {
@@ -583,6 +585,7 @@ public class PhosphorLightEngine {
             this.curCubeX = cubeX;
             this.curCubeY = cubeY;
             this.curCubeZ = cubeZ;
+            this.curOpacities = this.curCube == null || this.curCube.isEmpty() ? BlockOpacities.TRANSPARENT : new BlockOpacities(world, curCube.getStorage());
         }
 
         return true;
@@ -614,13 +617,8 @@ public class PhosphorLightEngine {
             .clamp_int(block.getLightValue(this.world, this.curPosX, this.curPosY, this.curPosZ), 0, MAX_LIGHT);
     }
 
-    /// If luminosity is high enough the cursor's opacity is irrelevant, so the block lookup is skipped.
-    private int getCursorOpacity(final Block block, final int luminosity) {
-        if (luminosity >= MAX_LIGHT - 1) {
-            return 1;
-        }
-
-        return this.getPosOpacity(this.curPosX, this.curPosY, this.curPosZ, block);
+    private int getCursorOpacity() {
+        return curOpacities.getOpacity(this.curPosX & 0xF, this.curPosY & 0xF, this.curPosZ & 0xF);
     }
 
     private int getNeighborOpacity(final NeighborInfo info) {

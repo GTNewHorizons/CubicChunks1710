@@ -179,7 +179,7 @@ public class LightingManager implements ILightingManager {
     }
 
     @Override
-    public void doFirstLight(ICube cube) {
+    public void doFirstLight(Cube cube) {
         if (CubicChunksConfig.disableLighting) {
             return;
         }
