@@ -29,6 +29,8 @@ import java.util.stream.Stream;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
+import com.cardinalstar.cubicchunks.CubicChunks;
+
 /**
  * Converts a whole world save between vanilla's Anvil format and cube storage, offline: no world or server is running,
  * and no mod code handles the data. Block data, tile entities, entities and mods' tags are carried over as they are;
@@ -72,6 +74,17 @@ public abstract class WorldConverter {
         ConversionInstall install = new ConversionInstall(root);
         try {
             convert(root, dimensions, install, report, progress, cancelSignal);
+            checkCancelled(cancelSignal);
+            progress.update(progress.getCompleted(), progress.getTotal(), "Rewriting saved positions...");
+            packedPositions(report).rewriteWorldFiles(root, install, report.backup);
+            if (report.packedPositions.get() > 0 || report.positionsOutOfRange.get() > 0
+                || report.filesNotRewritten.get() > 0) {
+                CubicChunks.LOGGER.info(
+                    "Rewrote {} positions that mods saved as packed numbers; {} out of range and {} files left as they are",
+                    report.packedPositions.get(),
+                    report.positionsOutOfRange.get(),
+                    report.filesNotRewritten.get());
+            }
             // Not cancellable from here on: the install either happens or does not.
             checkCancelled(cancelSignal);
             progress.update(progress.getCompleted(), progress.getTotal(), "Installing...");
@@ -94,6 +107,9 @@ public abstract class WorldConverter {
     /** Writes the converted world into {@code install.staging()} and plans its install. */
     abstract void convert(Path root, List<Path> dimensions, ConversionInstall install, ConversionReport report,
         ConversionProgress progress, AtomicBoolean cancelSignal) throws IOException;
+
+    /** The rewriter of packed positions for this direction. */
+    abstract PackedPositions packedPositions(ConversionReport report);
 
     /** The source storage folders inside a dimension folder. */
     abstract String[] sourceFolders();

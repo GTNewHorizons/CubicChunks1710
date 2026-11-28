@@ -70,6 +70,11 @@ public final class CCToVanillaConverter extends WorldConverter {
     }
 
     @Override
+    PackedPositions packedPositions(ConversionReport report) {
+        return new PackedPositions(false, report);
+    }
+
+    @Override
     String[] sourceFolders() {
         return CUBIC;
     }
@@ -320,6 +325,8 @@ public final class CCToVanillaConverter extends WorldConverter {
         if (tileTicks.tagCount() > 0) level.setTag("TileTicks", tileTicks);
         else level.removeTag("TileTicks");
         root.setTag("Level", level);
+        // items in containers, on entities and in mods' chunk data that hold a packed position
+        new PackedPositions(false, report).rewriteItems(root);
         return root;
     }
 
