@@ -7,7 +7,7 @@ A port of https://github.com/OpenCubicChunks/CubicChunks targeting 1.7.10.
 Client and server both need:
 
 1. Cubic Chunks from the [releases](https://github.com/GTNewHorizons/CubicChunks1710/releases) (the jar without `-dev` or `-sources`)
-2. [RegionLib v0.1.0-GTNH](https://github.com/GTNewHorizons/RegionLib/releases/tag/v0.1.0-GTNH)
+2. RegionLib from its [releases](https://github.com/GTNewHorizons/RegionLib/releases)
 3. [archaicfix-0.8.2-CC](https://github.com/JakfutCC/ArchaicFix/releases/download/0.8.2-CC/archaicfix-0.8.2-CC.jar) in place of the pack's ArchaicFix (or set `enablePhosphor=false` in `config/archaicfix.cfg`)
 
 ## Contributors
