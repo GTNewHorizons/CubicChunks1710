@@ -303,11 +303,8 @@ public class CubicChunksConfig {
         int clamped = CubicChunks.clampToSupportedY(height);
         if (clamped != height) {
             // Expected for older configs, which used +-2^30 to mean "no limit"
-            CubicChunks.LOGGER.info(
-                "CubicChunksConfig: {} is {}, beyond the supported range; using {}",
-                name,
-                height,
-                clamped);
+            CubicChunks.LOGGER
+                .info("CubicChunksConfig: {} is {}, beyond the supported range; using {}", name, height, clamped);
         }
         return clamped;
     }
