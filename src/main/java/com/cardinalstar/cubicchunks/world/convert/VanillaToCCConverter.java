@@ -95,6 +95,11 @@ public final class VanillaToCCConverter extends WorldConverter {
     }
 
     @Override
+    PackedPositions packedPositions(ConversionReport report) {
+        return new PackedPositions(true, report);
+    }
+
+    @Override
     List<Path> prepare(Path root) throws IOException {
         List<Path> dimensions = anvilDimensions(root);
         if (dimensions.isEmpty()) throw new IOException("No Anvil regions (region/r.X.Z.mca) in " + root);
@@ -248,6 +253,8 @@ public final class VanillaToCCConverter extends WorldConverter {
             throw new UnreadableChunkException("Chunk " + chunkX + "," + chunkZ + " has no Level", null);
         }
         NBTTagCompound level = chunk.getCompoundTag("Level");
+        // items in containers and on entities that hold a packed position
+        new PackedPositions(true, report).rewriteItems(chunk);
         if (level.getInteger("xPos") != chunkX || level.getInteger("zPos") != chunkZ) {
             // as vanilla: the slot decides where a chunk is
             CubicChunks.LOGGER.warn(
