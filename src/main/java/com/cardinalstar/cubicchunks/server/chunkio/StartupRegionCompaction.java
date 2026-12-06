@@ -187,10 +187,12 @@ public final class StartupRegionCompaction {
                     .warn("Skipping region compaction for {} because {} is a symbolic link", path, result.skippedLink);
             } else {
                 CubicChunks.LOGGER.info(
-                    "Region compaction for {}: {} regions checked, {} compacted, {} uninitialized skipped, {} bytes reclaimed in {} ms",
+                    "Region compaction for {}: {} regions checked, {} compacted, {} with under {} KiB free left as they are, {} uninitialized skipped, {} bytes reclaimed in {} ms",
                     path,
                     result.regions,
                     result.changed,
+                    result.belowThreshold,
+                    RegionCompactor.MIN_RECLAIM_BYTES / 1024,
                     result.uninitialized,
                     result.reclaimed,
                     (System.nanoTime() - start) / 1_000_000);

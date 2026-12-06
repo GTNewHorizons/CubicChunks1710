@@ -18,8 +18,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 
 /** Packs Anvil3D region files at server startup; also provides an optional offline maintenance command. */
 public final class RegionCompactor {
@@ -155,46 +163,191 @@ public final class RegionCompactor {
         for (Path file : files) {
             if (Files.isSymbolicLink(file)) return new Summary(0, 0, 0, 0, file);
         }
-        List<Path> initialized = new ArrayList<>();
-        int checked = 0;
         progress.update(Phase.CHECKING, 0, files.size());
-        for (Path file : files) {
-            try (FileChannel input = openRead(file)) {
-                // RegionLib initializes files shorter than a header as empty when it first opens them.
-                int headerBytes = file.toString()
-                    .endsWith(".3dr") ? 16384 : 4096;
-                if (input.size() >= headerBytes) {
-                    inspect(file, input);
-                    initialized.add(file);
-                }
-            }
-            progress.update(Phase.CHECKING, ++checked, files.size());
+        // The header alone gives each file's free space: the writer stores each record's exact sector count.
+        List<Long> free = forEachParallel(
+            files,
+            RegionCompactor::freeBytesFromHeader,
+            done -> progress.update(Phase.CHECKING, done, files.size()));
+        List<Path> selected = new ArrayList<>();
+        int uninitialized = 0, small = 0;
+        for (int i = 0; i < files.size(); i++) {
+            long bytes = free.get(i);
+            if (bytes < 0) uninitialized++;
+            else if (bytes >= MIN_RECLAIM_BYTES) selected.add(files.get(i));
+            else if (bytes > 0) small++;
         }
+        // Validate every selected record before replacing any file of this dimension.
+        forEachParallel(selected, file -> {
+            try (FileChannel input = openRead(file)) {
+                return inspect(file, input);
+            }
+        }, done -> {});
+        progress.update(Phase.COMPACTING, 0, selected.size());
+        List<Result> results = forEachParallel(
+            selected,
+            file -> compactLocked(file, true),
+            done -> progress.update(Phase.COMPACTING, done, selected.size()));
         int changed = 0;
         long reclaimed = 0;
-        int packed = 0;
-        progress.update(Phase.COMPACTING, 0, initialized.size());
-        for (Path file : initialized) {
-            Result result = compactLocked(file, true);
+        for (Result result : results) {
             if (result.before > result.after) changed++;
             reclaimed += result.before - result.after;
-            progress.update(Phase.COMPACTING, ++packed, initialized.size());
         }
-        return new Summary(files.size(), changed, reclaimed, files.size() - initialized.size(), null);
+        return new Summary(files.size(), changed, reclaimed, uninitialized, small, null);
     }
 
     static final class Summary {
 
-        final int regions, changed, uninitialized;
+        final int regions, changed, uninitialized, belowThreshold;
         final long reclaimed;
         final Path skippedLink;
 
         Summary(int regions, int changed, long reclaimed, int uninitialized, Path skippedLink) {
+            this(regions, changed, reclaimed, uninitialized, 0, skippedLink);
+        }
+
+        Summary(int regions, int changed, long reclaimed, int uninitialized, int belowThreshold, Path skippedLink) {
             this.regions = regions;
             this.changed = changed;
             this.reclaimed = reclaimed;
             this.uninitialized = uninitialized;
+            this.belowThreshold = belowThreshold;
             this.skippedLink = skippedLink;
+        }
+    }
+
+    /** Startup leaves files with less free space than this alone; the space is reclaimed once it grows. */
+    static final long MIN_RECLAIM_BYTES = 64 * 1024;
+    private static final int PARALLELISM = Math.max(
+        1,
+        Math.min(
+            8,
+            Runtime.getRuntime()
+                .availableProcessors()));
+
+    @FunctionalInterface
+    interface RegionTask<T> {
+
+        T run(Path file) throws IOException;
+    }
+
+    /**
+     * Runs one task per file on a few threads; results are in file order. Progress is reported on the calling
+     * thread. A failure is noticed when its file's turn in that order comes; tasks that have not started by then
+     * are cancelled and running ones finish before it is thrown, so no file is left mid-replacement.
+     */
+    static <T> List<T> forEachParallel(List<Path> files, RegionTask<T> task, IntConsumer done) throws IOException {
+        List<T> results = new ArrayList<>(files.size());
+        int threads = Math.min(PARALLELISM, files.size());
+        if (threads <= 1) {
+            for (Path file : files) {
+                results.add(task.run(file));
+                done.accept(results.size());
+            }
+            return results;
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(threads, runnable -> {
+            Thread thread = new Thread(runnable, "CubicChunks region compaction");
+            thread.setDaemon(true);
+            return thread;
+        });
+        List<Future<T>> futures = new ArrayList<>(files.size());
+        try {
+            for (Path file : files) futures.add(pool.submit(() -> task.run(file)));
+            for (Future<T> future : futures) {
+                results.add(getUninterruptibly(future));
+                done.accept(results.size());
+            }
+            return results;
+        } catch (ExecutionException e) {
+            for (Future<T> future : futures) future.cancel(false);
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException) throw (IOException) cause;
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            if (cause instanceof Error) throw (Error) cause;
+            throw new IOException(cause);
+        } finally {
+            pool.shutdown();
+            boolean interrupted = false;
+            while (true) {
+                try {
+                    if (pool.awaitTermination(1, TimeUnit.MINUTES)) break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) Thread.currentThread()
+                .interrupt();
+        }
+    }
+
+    private static <T> T getUninterruptibly(Future<T> future) throws ExecutionException {
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    return future.get();
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread()
+                .interrupt();
+        }
+    }
+
+    /** Free bytes of a region according to its header, or -1 for a file shorter than a header. */
+    static long freeBytesFromHeader(Path file) throws IOException {
+        int count = slotCount(file);
+        try (FileChannel input = openRead(file)) {
+            long size = input.size();
+            // RegionLib initializes files shorter than a header as empty when it first opens them.
+            if (size < count * 4L) return -1;
+            ByteBuffer header = read(input, 0, count * 4);
+            BitSet occupied = new BitSet();
+            occupied.set(0, count * 4 / SECTOR_BYTES);
+            // first slot and sector count per shared record start; the record's magic is checked by inspect
+            Map<Integer, Integer> firstSlot = new HashMap<>();
+            long allocated = count * 4L;
+            for (int slot = 0; slot < count; slot++) {
+                int packed = header.getInt(slot * 4);
+                if (packed == 0) continue;
+                int sector = packed >>> 8, sectors = packed & 255;
+                Integer first = firstSlot.get(sector);
+                if (first != null) {
+                    int firstSectors = header.getInt(first * 4) & 255;
+                    if (firstSectors != sectors || !sameSharedGroup(count, first, slot)) {
+                        throw new IOException("Invalid/overlapping sector allocation at slot " + slot + ": " + file);
+                    }
+                    continue; // counted once
+                }
+                checkAllocation(file, slot, sector, sectors, size, count, occupied);
+                firstSlot.put(sector, slot);
+                occupied.set(sector, sector + sectors);
+                allocated += (long) sectors * SECTOR_BYTES;
+            }
+            return Math.max(0, size - allocated);
+        }
+    }
+
+    private static int slotCount(Path file) throws IOException {
+        String name = file.getFileName()
+            .toString();
+        if (name.endsWith(".3dr")) return 4096;
+        if (name.endsWith(".2dr")) return 1024;
+        throw new IOException("Not a standard CC region: " + file);
+    }
+
+    private static void checkAllocation(Path file, int slot, int sector, int sectors, long size, int count,
+        BitSet occupied) throws IOException {
+        long offset = (long) sector * SECTOR_BYTES;
+        int overlap = occupied.nextSetBit(sector);
+        if (sectors == 0 || sector < count * 4 / SECTOR_BYTES
+            || offset + (long) sectors * SECTOR_BYTES > ((size + SECTOR_BYTES - 1) / SECTOR_BYTES) * SECTOR_BYTES
+            || (overlap >= 0 && overlap < sector + sectors)) {
+            throw new IOException("Invalid/overlapping sector allocation at slot " + slot + ": " + file);
         }
     }
 
@@ -306,12 +459,7 @@ public final class RegionCompactor {
     }
 
     private static Layout inspect(Path file, FileChannel input) throws IOException {
-        String name = file.getFileName()
-            .toString();
-        int count;
-        if (name.endsWith(".3dr")) count = 4096;
-        else if (name.endsWith(".2dr")) count = 1024;
-        else throw new IOException("Not a standard CC region: " + file);
+        int count = slotCount(file);
         long size = input.size();
         if (size < count * 4) throw new IOException("Truncated region header: " + file);
         ByteBuffer header = read(input, 0, count * 4);
@@ -329,20 +477,14 @@ public final class RegionCompactor {
             if (first != null) {
                 // the cubes of one 2x2x2 bundle and the columns of one 2x2 group share their record; anything else
                 // pointing at the same range is damage
-                int groupBits = count == 4096 ? BUNDLE_SLOT_BITS : COLUMN_GROUP_SLOT_BITS;
-                if (first.sectors != sectors || (first.slot & ~groupBits) != (slot & ~groupBits)
+                if (first.sectors != sectors || !sameSharedGroup(count, first.slot, slot)
                     || !isSharedRecord(input, offset, count == 4096 ? 'B' : 'G')) {
                     throw new IOException("Invalid/overlapping sector allocation at slot " + slot + ": " + file);
                 }
                 entries.add(new Entry(slot, offset, first.length, sectors, first));
                 continue;
             }
-            int overlap = occupied.nextSetBit(sector);
-            if (sectors == 0 || sector < count * 4 / SECTOR_BYTES
-                || offset + (long) sectors * SECTOR_BYTES > ((size + SECTOR_BYTES - 1) / SECTOR_BYTES) * SECTOR_BYTES
-                || (overlap >= 0 && overlap < sector + sectors)) {
-                throw new IOException("Invalid/overlapping sector allocation at slot " + slot + ": " + file);
-            }
+            checkAllocation(file, slot, sector, sectors, size, count, occupied);
             int length = read(input, offset, 4).getInt();
             if (length < 1 || length > sectors * SECTOR_BYTES - 4 || offset + 4 + length > size) {
                 throw new IOException("Invalid record length at slot " + slot + ": " + file);
@@ -354,6 +496,12 @@ public final class RegionCompactor {
             packedSize += (long) entry.packedSectors() * SECTOR_BYTES;
         }
         return new Layout(header.array(), entries, size, packedSize);
+    }
+
+    /** Whether two slots of a region may share one record: the same bundle or column group. */
+    private static boolean sameSharedGroup(int count, int firstSlot, int slot) {
+        int groupBits = count == 4096 ? BUNDLE_SLOT_BITS : COLUMN_GROUP_SLOT_BITS;
+        return (firstSlot & ~groupBits) == (slot & ~groupBits);
     }
 
     /** Slot bits (x << 8 | y << 4 | z) that differ between the cubes of one 2x2x2 bundle. */

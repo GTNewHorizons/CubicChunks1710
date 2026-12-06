@@ -24,11 +24,13 @@ The startup window ends at Forge's server-started event, before normal server ti
 transfers and reloads never trigger compaction. There is no pass on individual chunk/cube loads or autosaves.
 Quitting and reopening a singleplayer world starts a new server and therefore a new startup pass.
 
-Only `region2d/*.2dr` and `region3d/*.3dr` in the selected dimensions are processed, one file at a time.
+Only `region2d/*.2dr` and `region3d/*.3dr` in the selected dimensions are processed, several files at a time.
 A [bundle](bundle-storage.md) record shared by the cubes of a bundle, or by the columns of a
 column group, is copied once and stays shared.
-Oversized `.ext` entries are not changed. Already packed files are checked but
-not replaced. Normal play can create new holes, which the next server/world startup can reclaim. Large fragmented
+Oversized `.ext` entries are not changed. The check reads only each file's header, which records how many
+sectors every entry uses. Files with less than 64 KiB of unused space are left as they are; their space is
+reclaimed at a later startup once it has grown past that. Normal play can create new holes, which the next
+server/world startup can reclaim. Large fragmented
 saves can take longer to start; this synchronous work delays startup, not a player's later dimension transfer.
 The delay depends on the region files and unused space. The log reports the number
 of checked and compacted regions, reclaimed bytes and elapsed time. Set `compactRegionsOnWorldLoad=false`
@@ -59,7 +61,8 @@ java -cp cubicchunks.jar com.cardinalstar.cubicchunks.server.chunkio.RegionCompa
 java -cp cubicchunks.jar com.cardinalstar.cubicchunks.server.chunkio.RegionCompactor /path/to/world --apply --world-stopped
 ```
 
-The first command only reports the space that could be reclaimed. Both commands acquire maintenance locks.
+The first command only reports the space that could be reclaimed. Unlike startup, the tool packs every file that can shrink,
+however little. Both commands acquire maintenance locks.
 The second actually replaces files. `--world-stopped` is an explicit acknowledgement that Minecraft is stopped;
 it is not a way to bypass an active lock. No Minecraft installation or native compression library is needed to
 run the compactor itself.
@@ -107,12 +110,14 @@ concurrent writers. This local guard is not a distributed lock for network-hoste
 Both processes must also access the save via the same canonical path. Symlinks resolve to that path, but bind
 mounts, Windows `subst` drives and similar alternative paths are not guaranteed to share the lock.
 
-Automatic compaction checks all initialized regions in the dimension before replacing any; the offline tool
-checks all selected regions across its selected dimensions first. Each changed region then gets a temporary
+Automatic compaction checks the header allocations of all initialized regions in the dimension, and every record
+of the regions it will rewrite, before replacing any; the offline tool checks all selected regions across its
+selected dimensions first. Each changed region then gets a temporary
 file in the same directory, containing only its header and live records. The compactor checks every copied record
 byte-for-byte, forces the output to disk, closes both handles, preserves POSIX ownership/permissions or ACLs where
 supported, and atomically replaces the original. If atomic replacement is unavailable, it fails without deleting
-the original. It needs extra disk space for one packed region, not another entire world.
+the original. Automatic compaction packs up to eight regions at once and needs extra disk space for that many packed
+regions; the offline tool packs one at a time. Neither needs space for another entire world.
 
 This is atomic **per file**, not for the whole world. An interrupted run can leave some regions compacted and some
 untouched; both layouts remain readable. A hard termination can leave `.cc-compact-*.tmp` files, which the game
