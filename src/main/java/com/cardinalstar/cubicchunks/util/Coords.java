@@ -157,15 +157,16 @@ public class Coords {
     }
 
     public static final long MASK = 0b111111111111111111111;
+    public static final long MAX_VAL = MASK >> 1;
     public static final int SHIFT = 21;
     public static final int X_SHIFT = SHIFT * 2;
     public static final int Y_SHIFT = SHIFT;
     public static final int Z_SHIFT = 0;
 
     private static long pack(long k, int shift) {
-        if (k < ~MASK || k > MASK) {
+        if (k < ~MAX_VAL || k > MAX_VAL) {
             throw new IllegalArgumentException(
-                "Can only pack numbers between " + (~MASK) + ".." + MASK + " (inclusive): got " + k);
+                "Can only pack numbers between " + (~MAX_VAL) + ".." + MAX_VAL + " (inclusive): got " + k);
         }
 
         // Trim off the upper bits, preserving the sign
