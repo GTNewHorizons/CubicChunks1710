@@ -263,7 +263,7 @@ public enum Mods implements IMod, ITargetMod {
     BiblioWoodsNaturaEdition(ModIDs.BIBLIO_WOODS_NATURA_EDITION),
     BiomesOPlenty(ModIDs.BIOMES_O_PLENTY),
     BugTorch(ModIDs.BUG_TORCH),
-    COFHCore(ModIDs.C_O_F_H_CORE),
+    COFHCore(ModIDs.C_O_F_H_CORE, "cofh.asm.LoadingPlugin"),
     CompactKineticGenerators(ModIDs.COMPACT_KINETIC_GENERATORS),
     CraftPresence(ModIDs.CRAFT_PRESENCE),
     ExtraUtilities(ModIDs.EXTRA_UTILITIES),

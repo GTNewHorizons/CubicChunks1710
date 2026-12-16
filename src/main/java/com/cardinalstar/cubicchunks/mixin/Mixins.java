@@ -390,6 +390,7 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Make CoFH Core's copy of the entity collision check work at every height")
             .addCommonMixins("mod.MixinCoFHHooksCore")
             .setPhase(Phase.EARLY)
+            .addRequiredMod(Mods.COFHCore)
             .setApplyIf(() -> true))
     //
     ;
