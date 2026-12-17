@@ -191,6 +191,13 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.MixinIBlockAccess_MinMaxHeight")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
+    MIXIN_BIOME_3D(new MixinBuilder("Add a 3D biome getter to IBlockAccess, World and ChunkCache")
+        .addCommonMixins(
+            "common.MixinIBlockAccess_Biome3D",
+            "common.MixinWorld_Biome3D",
+            "common.MixinChunkCache_Biome3D")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)),
     MIXIN_WORLD_HEIGHT_LIMIT(
         new MixinBuilder("Fix a ton of height limit issues in World.").addCommonMixins("common.MixinWorld_HeightLimit")
             .setPhase(Phase.EARLY)

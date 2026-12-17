@@ -429,6 +429,11 @@ public class CubeProviderServer extends ChunkProviderServer
         return worldGenerator.getPossibleCreatures(type, x, y, z);
     }
 
+    @Override
+    public IWorldGenerator getWorldGenerator() {
+        return worldGenerator;
+    }
+
     // getLoadedChunkCount() in ChunkProviderServer is fine - CHECKED: 1.10.2-12.18.1.2092
 
     @Override

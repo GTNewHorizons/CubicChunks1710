@@ -27,6 +27,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.world.chunk.Chunk;
 
 import com.cardinalstar.cubicchunks.api.ICube;
+import com.cardinalstar.cubicchunks.api.worldgen.IWorldGenerator;
 import com.cardinalstar.cubicchunks.world.cube.ICubeProvider;
 
 @ParametersAreNonnullByDefault
@@ -56,6 +57,11 @@ public interface ICubeProviderServer extends ICubeProvider {
      */
     @Nullable
     ICube getCube(int cubeX, int cubeY, int cubeZ, Requirement req);
+
+    /**
+     * @return the generator that creates this provider's cubes and columns
+     */
+    IWorldGenerator getWorldGenerator();
 
     /**
      * The effort made to retrieve a cube or column. Any further work should not be done, and returning

@@ -102,6 +102,21 @@ public interface IWorldGenerator {
     List<BiomeGenBase.SpawnListEntry> getPossibleCreatures(EnumCreatureType type, int x, int y, int z);
 
     /**
+     * Predicts the 3D biome that generation would assign to a block, without generating or loading anything. This is
+     * the 3D counterpart of {@link net.minecraft.world.biome.WorldChunkManager#getBiomeGenAt(int, int)}, and is only
+     * consulted for cubes that are not in memory.
+     * <p />
+     * Must be deterministic and thread-safe, and must agree with the biomes this generator writes into its cubes.
+     *
+     * @return the predicted 3D biome, or {@code null} if this generator has no 3D biome at the block, which defers to
+     *         the 2D biome
+     */
+    @Nullable
+    default BiomeGenBase predictBiome3D(int x, int y, int z) {
+        return null;
+    }
+
+    /**
      * Gets the closest structure with name {@code name}. This is primarily used when an eye of ender is trying to find
      * a stronghold.
      *

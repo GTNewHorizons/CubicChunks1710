@@ -266,7 +266,7 @@ public interface ICube extends XYZAddressable, MetaContainer {
     BiomeGenBase getBiome(int x, int y, int z);
 
     /**
-     * Set biome at a cube-local 4x4x4 block segment.
+     * Set the 3D biome of a single cube-local block.
      *
      * @param x     cube-local block X coordinate
      * @param y     cube-local block Y coordinate
