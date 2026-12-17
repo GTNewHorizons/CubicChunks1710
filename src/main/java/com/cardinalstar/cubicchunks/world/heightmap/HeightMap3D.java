@@ -29,7 +29,6 @@ import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Array2D_16x16;
 import com.cardinalstar.cubicchunks.util.Coords;
-
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
@@ -116,6 +115,7 @@ public class HeightMap3D implements IHeightMap {
         if (changed) {
             updateVanilla(localX, localZ, tree);
         }
+
         return changed;
     }
 
@@ -137,6 +137,11 @@ public class HeightMap3D implements IHeightMap {
     public int getTopBlockY(int localX, int localZ) {
         return this.heightmap.get(localX, localZ)
             .getTopY();
+    }
+
+    @Override
+    public int getTopBlockY(int localX, int globalY, int localZ) {
+        return this.heightmap.get(localX, localZ).getBottomSolidY(globalY);
     }
 
     public byte[] getData() {

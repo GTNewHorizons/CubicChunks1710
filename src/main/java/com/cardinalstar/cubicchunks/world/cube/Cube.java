@@ -66,13 +66,13 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.MetaKey;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent;
+import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
 import com.cardinalstar.cubicchunks.server.SpawnCubes;
 import com.cardinalstar.cubicchunks.util.AddressTools;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
-import com.cardinalstar.cubicchunks.util.Coords;
 import com.cardinalstar.cubicchunks.util.CubePos;
 import com.cardinalstar.cubicchunks.util.TicketList;
 import com.cardinalstar.cubicchunks.util.biome3d.DynamicBiomeArray;
@@ -83,7 +83,6 @@ import com.cardinalstar.cubicchunks.world.cube.blockview.IBlockView;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
 import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
 import com.gtnewhorizon.gtnhlib.blockpos.BlockPos;
-
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceArrayMap;
 import lombok.Getter;
 import lombok.Setter;
@@ -304,7 +303,7 @@ public class Cube implements ICube {
         return getCachedLightFor(lightType, x, y, z);
     }
 
-    public int getCachedLightFor(EnumSkyBlock type, int xPos, int yPos, int zPos) {
+    public final int getCachedLightFor(EnumSkyBlock type, int xPos, int yPos, int zPos) {
         int x = blockToLocal(xPos);
         int y = blockToLocal(yPos);
         int z = blockToLocal(zPos);
@@ -328,7 +327,14 @@ public class Cube implements ICube {
 
     @Override
     public void setLightFor(EnumSkyBlock lightType, int x, int y, int z, int light) {
-        column.setLightValue(lightType, Coords.blockToLocal(x), y, Coords.blockToLocal(z), light);
+        switch (lightType) {
+            case Sky -> {
+                if (!this.world.provider.hasNoSky) {
+                    getOrCreateStorage().setExtSkylightValue(x & 0xF, y & 15, z & 0xF, light);
+                }
+            }
+            case Block -> getOrCreateStorage().setExtBlocklightValue(x & 0xF, y & 15, z & 0xF, light);
+        }
     }
 
     /**
@@ -541,8 +547,8 @@ public class Cube implements ICube {
         this.isModified = true;
         this.storage = ebs;
         if (ebs != null) {
-            ((ICubicWorldInternal) world).getLightingManager()
-                .onCreateCubeStorage(this, ebs);
+//            ((ICubicWorldInternal) world).getLightingManager()
+//                .onCreateCubeStorage(this, ebs);
         }
 
         installIntoChunk();
@@ -649,15 +655,22 @@ public class Cube implements ICube {
         PrecipitationHeightMap precipitationIndex = ((IColumnInternal) column).getPrecipitationIndex();
         int miny = getCoords().getMinBlockY();
 
+        ILightingManager lm = ((ICubicWorldInternal) getWorld()).getLightingManager();
+
         int[] opaque = new int[Cube.SIZE * Cube.SIZE];
         int[] stopsPrecipitation = new int[Cube.SIZE * Cube.SIZE];
         collectHeightMapBits(opaque, stopsPrecipitation);
+
+        int bX = getX() << 4;
+        int bZ = getZ() << 4;
 
         // block columns (z << 4 | x) whose opacity or precipitation index changed
         BitSet changed = new BitSet(Cube.SIZE * Cube.SIZE);
         for (int z = 0; z < Cube.SIZE; z++) {
             for (int x = 0; x < Cube.SIZE; x++) {
                 int i = z << 4 | x;
+
+                int oldTop = opacityIndex.getTopBlockY(x, z);
 
                 if (opacityIndex instanceof HeightMap3D heightMap) {
                     if (heightMap.setBits(x, z, miny, Cube.SIZE, opaque[i])) changed.set(i);
@@ -669,6 +682,12 @@ public class Cube implements ICube {
                 }
 
                 if (precipitationIndex.setBits(x, z, miny, Cube.SIZE, stopsPrecipitation[i])) changed.set(i);
+
+                int newTop = opacityIndex.getTopBlockY(x, z);
+
+                if (oldTop != newTop) {
+                    lm.onHeightUpdate(bX + x, bZ + z, oldTop, newTop);
+                }
             }
         }
 
@@ -827,12 +846,6 @@ public class Cube implements ICube {
     @Override
     public boolean isCubeLoaded() {
         return this.isCubeLoaded;
-    }
-
-    @Override
-    public boolean hasLightUpdates() {
-        return ((ICubicWorldInternal) world).getLightingManager()
-            .hasPendingLightUpdates(this);
     }
 
     public boolean hasBeenTicked() {

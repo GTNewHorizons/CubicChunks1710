@@ -143,7 +143,11 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.AccessorNBTTagList", "common.AccessorNBTTagCompound")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
-
+    EBS_BLOCK_IDS_VANILLA(new MixinBuilder("Add accessor for ExtendedBlockStorage's block ID arrays (not endless IDs compatible)")
+        .addCommonMixins("common.MixinEBS_BlockIds_Vanilla")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)
+        .addExcludedMod(Mods.EndlessIDs)),
     // CHUNK
     MIXIN_CHUNK(new MixinBuilder("Various modifications to inject cubes, height map patches, etc into Chunks.")
         .addCommonMixins("common.MixinChunk")

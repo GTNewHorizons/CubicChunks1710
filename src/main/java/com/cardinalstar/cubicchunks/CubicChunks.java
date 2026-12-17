@@ -42,6 +42,7 @@ import com.cardinalstar.cubicchunks.api.worldtype.VanillaCubicWorldType;
 import com.cardinalstar.cubicchunks.async.TaskPool;
 import com.cardinalstar.cubicchunks.event.handlers.ClientEventHandler;
 import com.cardinalstar.cubicchunks.event.handlers.CommonEventHandler;
+import com.cardinalstar.cubicchunks.lighting.BlockOpacities;
 import com.cardinalstar.cubicchunks.network.NetworkChannel;
 import com.cardinalstar.cubicchunks.server.ICubicChunksServer;
 import com.cardinalstar.cubicchunks.server.chunkio.RegionCubeStorage;
@@ -58,6 +59,7 @@ import cpw.mods.fml.common.ICrashCallable;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLModIdMappingEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerAboutToStartEvent;
@@ -164,6 +166,11 @@ public class CubicChunks {
         }, () -> () -> {
             // no-op, done by mixin
         });
+    }
+
+    @Mod.EventHandler
+    public void onIdRemap(FMLModIdMappingEvent event) {
+        BlockOpacities.resetGlobals();
     }
 
     @Mod.EventHandler

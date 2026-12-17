@@ -25,7 +25,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
@@ -44,21 +43,17 @@ public interface ILightingManager {
         processUpdates();
     }
 
-    void onCubeLoad(ICube cube);
+    void onCubeLoad(Cube cube);
 
-    default void onCubeUnload(ICube cube) {
-        processUpdatesOnAccess();
-    }
+    void onCubeUnload(Cube cube);
 
     default void onGetLight(EnumSkyBlock type, int x, int y, int z) {
-        processUpdatesOnAccess();
+        flushUpdates(x >> 4, y >> 4, z >> 4);
     }
 
     default void onGetLightSubtracted(int x, int y, int z) {
-        processUpdatesOnAccess();
+        flushUpdates(x >> 4, y >> 4, z >> 4);
     }
-
-    void onCreateCubeStorage(ICube cube, ExtendedBlockStorage storage);
 
     default void onTick() {
         processUpdates();
@@ -68,19 +63,17 @@ public interface ILightingManager {
 
     void processUpdates();
 
-    void processUpdatesOnAccess();
+    void flushUpdates(int cX, int cY, int cZ);
 
     String getId();
 
-    void writeToNbt(ICube cube, NBTTagCompound lightingInfo);
+    void writeToNbt(Cube cube, NBTTagCompound lightingInfo);
 
-    void readFromNbt(ICube cube, NBTTagCompound lightingInfo);
+    void readFromNbt(Cube cube, NBTTagCompound lightingInfo);
 
     Cube.ICubeLightTrackingInfo createLightData(ICube cube);
 
-    boolean hasPendingLightUpdates(ICube cube);
+    void onHeightUpdate(int globalX, int globalZ, int globalOldY, int globalNewY);
 
-    void onHeightUpdate(int x, int y, int z);
-
-    void doFirstLight(ICube cube);
+    void doFirstLight(Cube cube);
 }

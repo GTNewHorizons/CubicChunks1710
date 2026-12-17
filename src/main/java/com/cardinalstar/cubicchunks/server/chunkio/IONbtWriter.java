@@ -44,7 +44,6 @@ import org.apache.logging.log4j.Level;
 
 import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
-import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent.DataSave;
 import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
@@ -55,7 +54,6 @@ import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
 import com.falsepattern.chunk.internal.DataRegistryImpl;
-
 import cpw.mods.fml.common.FMLLog;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
@@ -163,8 +161,9 @@ class IONbtWriter {
     }
 
     private static void writeOpacityIndex(Chunk column, NBTTagCompound nbt) {// light index
-        IHeightMap hmap = ((IColumn) column).getOpacityIndex();
-        nbt.setByteArray("HeightMap3D", ((HeightMap3D) hmap).getData());
+        var hmap = (HeightMap3D) ((IColumn) column).getOpacityIndex();
+
+        nbt.setByteArray("HeightMap3D", hmap.getData());
     }
 
     private static void writePrecipitationIndex(Chunk column, NBTTagCompound nbt) {

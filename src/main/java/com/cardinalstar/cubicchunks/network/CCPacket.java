@@ -9,4 +9,8 @@ public interface CCPacket {
     default void sendToPlayer(EntityPlayerMP player) {
         NetworkChannel.CHANNEL.sendToPlayer(this, player);
     }
+
+    default void sendToPlayerNoFlush(EntityPlayerMP player) {
+        NetworkChannel.CHANNEL.sendToPlayerNoFlush(this, player);
+    }
 }
