@@ -129,6 +129,25 @@ public class NetworkChannel extends MessageToMessageCodec<FMLProxyPacket, CCPack
             .writeAndFlush(packet);
     }
 
+    public void sendToPlayerNoFlush(CCPacket packet, EntityPlayerMP player) {
+        if (packet == null) {
+            CubicChunks.LOGGER.info("packet null");
+            return;
+        }
+        if (player == null) {
+            CubicChunks.LOGGER.info("player null");
+            return;
+        }
+        this.channel.get(Side.SERVER)
+            .attr(FMLOutboundHandler.FML_MESSAGETARGET)
+            .set(FMLOutboundHandler.OutboundTarget.PLAYER);
+        this.channel.get(Side.SERVER)
+            .attr(FMLOutboundHandler.FML_MESSAGETARGETARGS)
+            .set(player);
+        this.channel.get(Side.SERVER)
+            .write(packet);
+    }
+
     public void sendToAllAround(CCPacket packet, NetworkRegistry.TargetPoint position) {
         this.channel.get(Side.SERVER)
             .attr(FMLOutboundHandler.FML_MESSAGETARGET)

@@ -160,17 +160,6 @@ public class PhosphorLightEngine {
         }
     }
 
-    /// Whether any light type has scheduled updates that have not been processed yet.
-    public boolean hasLightUpdates() {
-        for (PooledLightUpdateQueue queue : this.queuedLightUpdates) {
-            if (!queue.isEmpty()) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /**
      * Calls {@link #processLightUpdatesForType(EnumSkyBlock)} for both light types
      */
@@ -585,7 +574,7 @@ public class PhosphorLightEngine {
             this.curCubeX = cubeX;
             this.curCubeY = cubeY;
             this.curCubeZ = cubeZ;
-            this.curOpacities = this.curCube == null || this.curCube.isEmpty() ? BlockOpacities.TRANSPARENT : new BlockOpacities(world, curCube.getStorage());
+            this.curOpacities = this.curCube == null || this.curCube.isEmpty() ? BlockOpacities.TRANSPARENT : new BlockOpacities(world, curCube.getStorage(), cubeX, cubeY, cubeZ);
         }
 
         return true;

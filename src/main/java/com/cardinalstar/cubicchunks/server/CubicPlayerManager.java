@@ -56,7 +56,6 @@ import com.cardinalstar.cubicchunks.visibility.EllipsoidalCubeSelector;
 import com.cardinalstar.cubicchunks.visibility.WorldVisibilityChange;
 import com.cardinalstar.cubicchunks.world.api.ICubeProviderServer.Requirement;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
-
 import lombok.Getter;
 
 /**
@@ -275,6 +274,18 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
             for (var player : players.getPlayerArray()) {
                 player.sync.onBlockMarkedDirty(x, y, z);
             }
+        }
+    }
+
+    public void resendCube(Cube cube) {
+        for (var player : players.getPlayerArray()) {
+            player.sync.resendCube(cube);
+        }
+    }
+
+    public void markSkyLightDirty(Cube cube) {
+        for (var player : players.getPlayerArray()) {
+            player.sync.onSkyLightMarkedDirty(cube.getX(), cube.getY(), cube.getZ());
         }
     }
 

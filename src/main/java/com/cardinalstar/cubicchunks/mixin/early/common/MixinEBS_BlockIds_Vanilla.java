@@ -19,7 +19,7 @@ public class MixinEBS_BlockIds_Vanilla implements EBSExt {
 
     @Override
     public int cc$getBlockId(int x, int y, int z) {
-        int id = this.blockLSBArray[x << 8 | y << 4 | z] & 255;
+        int id = this.blockLSBArray[y << 8 | z << 4 | x] & 255;
 
         if (this.blockMSBArray != null) {
             id |= this.blockMSBArray.get(x, y, z) << 8;

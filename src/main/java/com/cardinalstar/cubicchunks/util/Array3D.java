@@ -1,5 +1,7 @@
 package com.cardinalstar.cubicchunks.util;
 
+import org.jetbrains.annotations.UnknownNullability;
+
 public final class Array3D<T> {
 
     private final int spanx;
@@ -9,7 +11,7 @@ public final class Array3D<T> {
     private final int offsetx;
     private final int offsety;
     private final int offsetz;
-    private final T[] data;
+    public final T[] data;
 
     public Array3D(int spanx, int spany, int spanz, int offsetx, int offsety, int offsetz, T[] data) {
         this.spanx = spanx;
@@ -34,6 +36,7 @@ public final class Array3D<T> {
         data[relx + (rely * spanx) + (relz * spanslice)] = value;
     }
 
+    @UnknownNullability
     public T get(final int x, final int y, final int z) {
         final int relx = x - offsetx;
         final int rely = y - offsety;

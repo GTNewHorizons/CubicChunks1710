@@ -25,6 +25,7 @@ import com.cardinalstar.cubicchunks.api.event.CubeEvent;
 import com.cardinalstar.cubicchunks.network.PacketEncoderColumn;
 import com.cardinalstar.cubicchunks.network.PacketEncoderCube;
 import com.cardinalstar.cubicchunks.network.PacketEncoderCubeBlockChange;
+import com.cardinalstar.cubicchunks.network.PacketEncoderCubeSkyLightUpdates;
 import com.cardinalstar.cubicchunks.network.PacketEncoderHeightMapUpdate;
 import com.cardinalstar.cubicchunks.network.PacketEncoderUnloadColumn;
 import com.cardinalstar.cubicchunks.network.PacketEncoderUnloadCube;
@@ -56,6 +57,7 @@ public class WorldSyncStateMachine {
     private final HashSet3D syncedCubes = new HashSet3D();
 
     private final HashSet3D dirtyCubes = new HashSet3D();
+    private final HashSet3D dirtySkyLight = new HashSet3D();
     private final HashMap3D<ShortOpenHashSet> dirtyBlocks = new HashMap3D<>();
     private final HashMap2D<BooleanArray2D> dirtyHeightCols = new HashMap2D<>();
 
@@ -106,6 +108,8 @@ public class WorldSyncStateMachine {
                 && player.isWatchingCube(pos.getX(), pos.getY(), pos.getZ());
 
             if (isWatched != watchable) {
+                // the cube packet carries its light, and an unloaded cube needs none
+                dirtySkyLight.remove(pos);
                 changed.add(new CubePos(pos));
                 changedCubes.add(watchable ? cube : null);
             }
@@ -155,8 +159,20 @@ public class WorldSyncStateMachine {
             }
         }
 
+        for (var e : dirtySkyLight.fastEntryIterable()) {
+            // a cube that has not been sent yet gets its light with the cube packet
+            if (!syncedCubes.contains(e.getX(), e.getY(), e.getZ())) continue;
+
+            Cube cube = provider.getLoadedCube(e.getX(), e.getY(), e.getZ());
+
+            if (cube == null) continue;
+
+            PacketEncoderCubeSkyLightUpdates.createPacket(cube).sendToPlayerNoFlush(player.player);
+        }
+
         dirtyBlocks.clear();
         dirtyHeightCols.clear();
+        dirtySkyLight.clear();
     }
 
     /**
@@ -317,8 +333,8 @@ public class WorldSyncStateMachine {
     }
 
     public void onCubeMarkedDirty(int x, int y, int z) {
-        dirtyCubes.add(x, y, z);
-    }
+    dirtyCubes.add(x, y, z);
+}
 
     public void onColumnHeightMarkedDirty(int x, int z) {
         dirtyHeightCols.computeIfAbsent(x >> 4, z >> 4, (x1, z1) -> new BooleanArray2D(16, 16))
@@ -328,6 +344,10 @@ public class WorldSyncStateMachine {
     public void onBlockMarkedDirty(int x, int y, int z) {
         dirtyBlocks.computeIfAbsent(x >> 4, y >> 4, z >> 4, (x1, y1, z1) -> new ShortOpenHashSet())
             .add((short) AddressTools.getLocalAddress(x, y, z));
+    }
+
+    public void onSkyLightMarkedDirty(int x, int y, int z) {
+        dirtySkyLight.add(x, y, z);
     }
 
     public void resendCube(Cube cube) {

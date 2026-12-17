@@ -260,8 +260,6 @@ public interface ICube extends XYZAddressable, MetaContainer {
 
     boolean isCubeLoaded();
 
-    boolean hasLightUpdates();
-
     @NotNull
     BiomeGenBase getBiome(int x, int y, int z);
 

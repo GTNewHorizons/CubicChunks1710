@@ -54,30 +54,52 @@ public class BlockOpacities {
         }
     };
 
+    public static final BlockOpacities OPAQUE = new BlockOpacities() {
+
+        @Override
+        public byte getOpacity(int x, int y, int z) {
+            return 15;
+        }
+    };
+
     private byte[] localOpacities;
     private final byte[] ebsOpacityCache;
     private final IBlockAccess world;
     private final ExtendedBlockStorage ebs;
+    private final int baseX;
+    private final int baseY;
+    private final int baseZ;
 
     private BlockOpacities() {
         this.world = null;
         this.ebs = null;
         this.ebsOpacityCache = null;
+        this.baseX = 0;
+        this.baseY = 0;
+        this.baseZ = 0;
     }
 
-    public BlockOpacities(IBlockAccess world, ExtendedBlockStorage ebs) {
+    public BlockOpacities(IBlockAccess world, ExtendedBlockStorage ebs, int baseX, int baseY, int baseZ) {
         this.world = world;
         this.ebs = ebs;
         this.ebsOpacityCache = new byte[4096];
-        Arrays.fill(ebsOpacityCache, (byte) -1);
+        this.baseX = baseX;
+        this.baseY = baseY;
+        this.baseZ = baseZ;
+
         this.localOpacities = globalOpacities;
     }
 
     @SneakyThrows
     public byte getOpacity(int x, int y, int z) {
-        byte cached = ebsOpacityCache[(x << 8) | (z << 4) | y];
+        if (x < 0 || x > 15) return 0;
+        if (y < 0 || y > 15) return 0;
+        if (z < 0 || z > 15) return 0;
 
-        if (cached != -1) return cached;
+        assert ebsOpacityCache != null;
+        byte cached = ebsOpacityCache[(y << 8) | (z << 4) | x];
+
+        if (cached != 0) return (byte) (cached - 1);
 
         byte blockOpacity;
 
@@ -122,15 +144,22 @@ public class BlockOpacities {
                 // method is overridden, can't assume it's constant
                 Block block = ebs.getBlockByExtId(x, y, z);
 
-                blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, x, y ,z), 0, 15);
+                assert world != null;
+                synchronized (world) {
+                    blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, baseX + x, baseY + y ,baseZ + z), 0, 15);
+                }
             }
         } else {
+            assert ebs != null;
             Block block = ebs.getBlockByExtId(x, y, z);
 
-            blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, x, y ,z), 0, 15);
+            assert world != null;
+            synchronized (world) {
+                blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, baseX + x, baseY + y, baseZ + z), 0, 15);
+            }
         }
 
-        ebsOpacityCache[(x << 8) | (z << 4) | y] = blockOpacity;
+        ebsOpacityCache[(y << 8) | (z << 4) | x] = (byte) (blockOpacity + 1);
 
         return blockOpacity;
     }

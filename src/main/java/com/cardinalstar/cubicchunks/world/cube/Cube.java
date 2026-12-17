@@ -66,6 +66,7 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.MetaKey;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent;
+import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
@@ -654,15 +655,22 @@ public class Cube implements ICube {
         PrecipitationHeightMap precipitationIndex = ((IColumnInternal) column).getPrecipitationIndex();
         int miny = getCoords().getMinBlockY();
 
+        ILightingManager lm = ((ICubicWorldInternal) getWorld()).getLightingManager();
+
         int[] opaque = new int[Cube.SIZE * Cube.SIZE];
         int[] stopsPrecipitation = new int[Cube.SIZE * Cube.SIZE];
         collectHeightMapBits(opaque, stopsPrecipitation);
+
+        int bX = getX() << 4;
+        int bZ = getZ() << 4;
 
         // block columns (z << 4 | x) whose opacity or precipitation index changed
         BitSet changed = new BitSet(Cube.SIZE * Cube.SIZE);
         for (int z = 0; z < Cube.SIZE; z++) {
             for (int x = 0; x < Cube.SIZE; x++) {
                 int i = z << 4 | x;
+
+                int oldTop = opacityIndex.getTopBlockY(x, z);
 
                 if (opacityIndex instanceof HeightMap3D heightMap) {
                     if (heightMap.setBits(x, z, miny, Cube.SIZE, opaque[i])) changed.set(i);
@@ -674,6 +682,12 @@ public class Cube implements ICube {
                 }
 
                 if (precipitationIndex.setBits(x, z, miny, Cube.SIZE, stopsPrecipitation[i])) changed.set(i);
+
+                int newTop = opacityIndex.getTopBlockY(x, z);
+
+                if (oldTop != newTop) {
+                    lm.onHeightUpdate(bX + x, bZ + z, oldTop, newTop);
+                }
             }
         }
 
@@ -832,12 +846,6 @@ public class Cube implements ICube {
     @Override
     public boolean isCubeLoaded() {
         return this.isCubeLoaded;
-    }
-
-    @Override
-    public boolean hasLightUpdates() {
-        return ((ICubicWorldInternal) world).getLightingManager()
-            .hasPendingLightUpdates(this);
     }
 
     public boolean hasBeenTicked() {
