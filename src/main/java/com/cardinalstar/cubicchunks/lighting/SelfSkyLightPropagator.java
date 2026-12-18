@@ -4,7 +4,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 
 public final class SelfSkyLightPropagator {
 
-    private final IntArrayList[] lightingQueues = new IntArrayList[16];
+    private final IntArrayList[] lightingQueues = new IntArrayList[15];
 
     private LightBuffer buffer;
 
@@ -13,16 +13,15 @@ public final class SelfSkyLightPropagator {
     private int sectionY;
 
     public SelfSkyLightPropagator() {
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 15; i++) {
             lightingQueues[i] = new IntArrayList();
         }
     }
 
-    public void propagateSelfLight(BlockOpacities opacities, int[] heightmap, int sectionY, LightBuffer selfLight) {
+    public LightBuffer propagateSelfLight(BlockOpacities opacities, int[] heightmap, int sectionY) {
         this.opacities = opacities;
         this.heightmap = heightmap;
         this.sectionY = sectionY;
-        this.buffer = selfLight;
 
         for (var queue : lightingQueues) {
             queue.clear();
@@ -44,13 +43,13 @@ public final class SelfSkyLightPropagator {
 
         if (allAbove || allBelow) {
             if (allAbove) {
-                return; // already zeroed, no work to do
+                return LightBuffer.ALL_0;
+            } else {
+                return LightBuffer.ALL_15;
             }
-
-            selfLight.fill(15);
-
-            return;
         }
+
+        this.buffer = new LightBuffer();
 
         for (int lX = 0; lX < 16; lX++) {
             for (int lZ = 0; lZ < 16; lZ++) {
@@ -76,6 +75,8 @@ public final class SelfSkyLightPropagator {
                 spread(x(pos), y(pos), z(pos), lightLevel);
             }
         }
+
+        return this.buffer;
     }
 
     private void spread(int x, int y, int z, byte light) {
@@ -111,7 +112,10 @@ public final class SelfSkyLightPropagator {
 
         if (existing < light) {
             this.buffer.setLight(x, y, z, light);
-            lightingQueues[15 - light].add(pack(x, y, z));
+
+            if (light > 1) {
+                lightingQueues[15 - light].add(pack(x, y, z));
+            }
         }
     }
 

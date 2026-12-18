@@ -3,13 +3,13 @@ package com.cardinalstar.cubicchunks.lighting;
 import org.jetbrains.annotations.Nullable;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectIntPair;
 
 public final class NeighbourLightPropagator {
 
     private final IntArrayList[] lightingQueues = new IntArrayList[15];
-    private LightBuffer[] selfLighting;
 
-    private int updates;
+    private int updates = 0;
 
     /// -Y
     private static final int DOWN = 0b1;
@@ -25,24 +25,34 @@ public final class NeighbourLightPropagator {
     private static final int EAST = 0b1 << 5;
 
     public NeighbourLightPropagator() {
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 15; i++) {
             lightingQueues[i] = new IntArrayList();
         }
     }
 
-    public void spreadFromNeighbours(BlockOpacities opacities, @Nullable LightBuffer[] selfLighting, LightBuffer selfOutput) {
-        this.selfLighting = selfLighting;
-
-        this.updates = 0;
-
+    public ObjectIntPair<LightBuffer> spreadFromNeighbours(BlockOpacities opacities, @Nullable LightBuffer[] selfLighting, LightBuffer prevBuffer) {
         for (var queue : lightingQueues) {
             queue.clear();
         }
 
+        this.updates = 0;
+
+        var selfInputBuffer = selfLighting[index(0, 0, 0)];
+
+        if (selfInputBuffer == LightBuffer.ALL_15) return LightBuffer.ALL_15;
+
         LightBuffer neighbour = selfLighting[index(-1, 0, 0)];
 
-        //noinspection DataFlowIssue
-        selfOutput.fillFrom(selfLighting[index(0, 0, 0)]);
+        LightBuffer selfOutput;
+
+        if (prevBuffer == null) {
+            selfOutput = new LightBuffer();
+
+            //noinspection DataFlowIssue
+            selfOutput.fillFrom(selfInputBuffer);
+        } else {
+            selfOutput = prevBuffer;
+        }
 
         if (neighbour != null) {
             for (int y = 0; y < 16; y++) {
@@ -114,6 +124,8 @@ public final class NeighbourLightPropagator {
                 spread(x(pos), y(pos), z(pos), mask(pos), lightLevel, opacities, selfOutput);
             }
         }
+
+        return ObjectIntPair.of(selfOutput, updates);
     }
 
     private void spread(int x, int y, int z, int spreadMask, byte light, BlockOpacities opacities, LightBuffer buffer) {
@@ -139,8 +151,8 @@ public final class NeighbourLightPropagator {
         int existing = sectionLighting.getLight(x, y, z);
 
         if (existing < light) {
-            updates++;
             sectionLighting.setLight(x, y, z, light);
+            updates++;
 
             if (light > 1) {
                 lightingQueues[15 - light].add(pack(x, y, z, mask));

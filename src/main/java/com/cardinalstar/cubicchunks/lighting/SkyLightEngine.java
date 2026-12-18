@@ -96,6 +96,24 @@ public class SkyLightEngine {
         heightmaps.remove(bX >> 4, bZ >> 4);
     }
 
+    /**
+     * Drops all cached lighting state for the cubes within {@code radius} of the given cube and fully recomputes their
+     * skylight.
+     */
+    public void relightAll(int cX, int cY, int cZ, int radius) {
+        for (int dX = -radius; dX <= radius; dX++) {
+            for (int dZ = -radius; dZ <= radius; dZ++) {
+                heightmaps.remove(cX + dX, cZ + dZ);
+
+                for (int dY = -radius; dY <= radius; dY++) {
+                    enqueueSkylightUpdate(cX + dX, cY + dY, cZ + dZ);
+                }
+            }
+        }
+
+        processUpdates();
+    }
+
     private BlockOpacities getOpacities(@Nullable Cube cube) {
         if (cube == null || !cube.isFullyPopulated()) return BlockOpacities.OPAQUE;
         if (cube.isEmpty()) return BlockOpacities.TRANSPARENT;
@@ -103,7 +121,7 @@ public class SkyLightEngine {
         var op = cubeOpacities.get(cube.getX(), cube.getY(), cube.getZ());
 
         if (op == null) {
-            op = new BlockOpacities(world, cube.getStorage(), cube.getX(), cube.getY(), cube.getZ());
+            op = new BlockOpacities(world, cube.getStorage(), cube.getX() << 4, cube.getY() << 4, cube.getZ() << 4);
 
             cubeOpacities.put(cube.getX(), cube.getY(), cube.getZ(), op);
         }
@@ -145,9 +163,7 @@ public class SkyLightEngine {
             var opacities = getOpacities(centre);
             var heightmap = getHeightMap(centre.getColumn());
 
-            LightBuffer buffer = new LightBuffer();
-
-            SELF_LIGHT_PROPAGATOR.get().propagateSelfLight(opacities, heightmap, centre.getY() << 4, buffer);
+            LightBuffer buffer = SELF_LIGHT_PROPAGATOR.get().propagateSelfLight(opacities, heightmap, centre.getY() << 4);
 
             cubeSelfLighting.put(cX, cY, cZ, buffer);
 
@@ -168,15 +184,13 @@ public class SkyLightEngine {
 
                         Cube cube = loader.getLoadedCube(cX + dX, cY + dY, cZ + dZ);
 
-                        if (cube == null) return;
+                        if (cube == null) continue;
 
                         var opacities = getOpacities(cube);
                         var heightmap = getHeightMap(cube.getColumn());
 
                         selfLightTasks.put(cX + dX, cY + dY, cZ + dZ, executor.submit(() -> {
-                            LightBuffer buffer = new LightBuffer();
-
-                            SELF_LIGHT_PROPAGATOR.get().propagateSelfLight(opacities, heightmap, cube.getY() << 4, buffer);
+                            LightBuffer buffer = SELF_LIGHT_PROPAGATOR.get().propagateSelfLight(opacities, heightmap, cube.getY() << 4);
 
                             return Pair.of(cube, buffer);
                         }));
@@ -204,9 +218,7 @@ public class SkyLightEngine {
                 }
             }
 
-            LightBuffer output = new LightBuffer();
-
-            NEIGHBOUR_LIGHT_PROPAGATOR.get().spreadFromNeighbours(opacities, selfLightBuffers, output);
+            LightBuffer output = NEIGHBOUR_LIGHT_PROPAGATOR.get().spreadFromNeighbours(opacities, selfLightBuffers, null).left();
 
             output.insertInto(centre.getOrCreateStorage().getSkylightArray());
 
@@ -219,6 +231,7 @@ public class SkyLightEngine {
     @SneakyThrows
     public void processUpdates() {
         HashMap3D<Future<Pair<Cube, LightBuffer>>> selfLightTasks = new HashMap3D<>();
+        HashMap3D<LightBuffer> iterationBuffers = new HashMap3D<>();
 
         HashSet3D refloodList = new HashSet3D();
 
@@ -247,9 +260,7 @@ public class SkyLightEngine {
             selfLightTasks.put(x, y, z, executor.submit(() -> {
                 var prop = SELF_LIGHT_PROPAGATOR.get();
 
-                LightBuffer buffer = new LightBuffer();
-
-                prop.propagateSelfLight(opacities, heightmap, cube.getY() << 4, buffer);
+                LightBuffer buffer = prop.propagateSelfLight(opacities, heightmap, cube.getY() << 4);
 
                 return Pair.of(cube, buffer);
             }));
@@ -267,9 +278,7 @@ public class SkyLightEngine {
                 selfLightTasks.put(x, y, z, executor.submit(() -> {
                     var prop = SELF_LIGHT_PROPAGATOR.get();
 
-                    LightBuffer buffer = new LightBuffer();
-
-                    prop.propagateSelfLight(opacities, heightmap, cube.getY() << 4, buffer);
+                    LightBuffer buffer = prop.propagateSelfLight(opacities, heightmap, cube.getY() << 4);
 
                     return Pair.of(cube, buffer);
                 }));
@@ -282,7 +291,7 @@ public class SkyLightEngine {
             cubeSelfLighting.put(result.left(), result.right());
         }
 
-        List<Future<FillResult>> neighbourLightTasks = new ArrayList<>();
+        List<Future<Pair<Cube, LightBuffer>>> neighbourLightTasks = new ArrayList<>();
 
         refloodList.forEach((x, y, z) -> {
             Cube cube = loader.getLoadedCube(x, y, z);
@@ -290,7 +299,7 @@ public class SkyLightEngine {
             if (cube == null) return;
 
             if (!statusTracker.canFullyLight(x, y, z)) {
-                neighbourLightTasks.add(CompletableFuture.completedFuture(new FillResult(x, y, z, cubeSelfLighting.get(x, y, z))));
+                neighbourLightTasks.add(CompletableFuture.completedFuture(Pair.of(cube, cubeSelfLighting.get(x, y, z))));
                 return;
             }
 
@@ -313,11 +322,9 @@ public class SkyLightEngine {
             }
 
             neighbourLightTasks.add(executor.submit(() -> {
-                LightBuffer output = new LightBuffer();
+                LightBuffer output = NEIGHBOUR_LIGHT_PROPAGATOR.get().spreadFromNeighbours(opacities, selfLightBuffers, null).left();
 
-                NEIGHBOUR_LIGHT_PROPAGATOR.get().spreadFromNeighbours(opacities, selfLightBuffers, output);
-
-                return new FillResult(cX, cY, cZ, output);
+                return Pair.of(cube, output);
             }));
         });
 
@@ -326,18 +333,12 @@ public class SkyLightEngine {
         for (var future : neighbourLightTasks) {
             var result = future.get();
 
-            Cube cube = loader.getLoadedCube(result.cX, result.cY, result.cZ);
+            result.right().insertInto(result.left().getOrCreateStorage().getSkylightArray());
+            result.left().markDirty();
 
-            if (cube == null) return;
-
-            result.output.insertInto(cube.getOrCreateStorage().getSkylightArray());
-            cube.markDirty();
-
-            playerManager.markSkyLightDirty(cube);
+            playerManager.markSkyLightDirty(result.left());
         }
 
         cubeRelightQueue.clear();
     }
-
-    private record FillResult(int cX, int cY, int cZ, LightBuffer output) { }
 }

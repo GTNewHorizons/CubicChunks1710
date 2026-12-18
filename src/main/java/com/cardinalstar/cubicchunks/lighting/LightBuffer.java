@@ -1,5 +1,8 @@
 package com.cardinalstar.cubicchunks.lighting;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 
 import net.minecraft.world.chunk.NibbleArray;
@@ -9,10 +12,19 @@ import net.minecraft.world.chunk.NibbleArray;
 /// cubes.
 public final class LightBuffer implements LightGetter, LightSetter {
 
+    private static final VarHandle longView = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
+    private static final VarHandle intView = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
+
+    private static final long PACK_MASK = 0x0F0F0F0F_0F0F0F0FL;
+
     public static final LightBuffer ALL_0 = new LightBuffer();
     public static final LightBuffer ALL_15 = new LightBuffer();
 
-    public final byte[] lighting = new byte[4096];
+    static {
+        ALL_15.fill(15);
+    }
+
+    private final byte[] lighting = new byte[4096];
 
     public void clear() {
         Arrays.fill(lighting, (byte) 0);
@@ -29,29 +41,36 @@ public final class LightBuffer implements LightGetter, LightSetter {
     public void fillFrom(NibbleArray nibbleArray) {
         byte[] in = nibbleArray.data;
 
-        for (int i = 0; i < 2048; i++) {
-            byte data = in[i];
+        for (int i = 0; i < 512; i++) {
+            long unpacked = Long.expand((int) intView.get(in, i << 2), PACK_MASK);
 
-            lighting[i << 1] = (byte) (data & 0xF);
-            lighting[(i << 1) + 1] = (byte) ((data >> 4) & 0xF);
+            longView.set(lighting, i << 3, unpacked);
         }
     }
 
     public void insertInto(NibbleArray nibbleArray) {
         if (this == ALL_0) {
-            Arrays.fill(nibbleArray.data, (byte) 0);
+            for (int i = 0; i < 512; i++) {
+                intView.set(nibbleArray.data, i << 2, (int) 0);
+            }
             return;
         }
 
         if (this == ALL_15) {
-            Arrays.fill(nibbleArray.data, (byte) 0xFF);
+            for (int i = 0; i < 512; i++) {
+                intView.set(nibbleArray.data, i << 2, (int) 0xFFFFFFFF);
+            }
             return;
         }
 
-        byte[] out = nibbleArray.data;
+        for (int i = 0; i < 512; i++) {
+            long unpacked = (long) longView.get(this.lighting, i << 3);
 
-        for (int i = 0; i < 4096; i += 2) {
-            out[i >> 1] = (byte) (lighting[i] & 0xF | (lighting[i + 1] << 4) & 0xF0);
+            unpacked = (unpacked | (unpacked >>> 4)) & 0x00FF00FF00FF00FFL;
+            unpacked = (unpacked | (unpacked >>> 8)) & 0x0000FFFF0000FFFFL;
+            unpacked = (unpacked | (unpacked >>> 16)) & 0x00000000FFFFFFFFL;
+
+            intView.set(nibbleArray.data, i << 2, (int) unpacked);
         }
     }
 

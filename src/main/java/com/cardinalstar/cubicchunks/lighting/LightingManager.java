@@ -157,6 +157,17 @@ public class LightingManager implements ILightingManager {
         }
     }
 
+    public void relightSky(int cX, int cY, int cZ, int radius) {
+        if (CubicChunksConfig.disableLighting || skyLightEngine == null || world.provider.hasNoSky) {
+            return;
+        }
+
+        // Make sure the status tracker's pending events are applied before relighting
+        statusTracker.forEachEvent(skyLightEngine::enqueueSkylightUpdate);
+
+        skyLightEngine.relightAll(cX, cY, cZ, radius);
+    }
+
     /** Saved as each cube's LightingInfoType. */
     public static final String ID = "phosphor_cc";
 

@@ -574,7 +574,7 @@ public class PhosphorLightEngine {
             this.curCubeX = cubeX;
             this.curCubeY = cubeY;
             this.curCubeZ = cubeZ;
-            this.curOpacities = this.curCube == null || this.curCube.isEmpty() ? BlockOpacities.TRANSPARENT : new BlockOpacities(world, curCube.getStorage(), cubeX, cubeY, cubeZ);
+            this.curOpacities = this.curCube == null || this.curCube.isEmpty() ? BlockOpacities.TRANSPARENT : new BlockOpacities(world, curCube.getStorage(), cubeX << 4, cubeY << 4, cubeZ << 4);
         }
 
         return true;
@@ -607,7 +607,7 @@ public class PhosphorLightEngine {
     }
 
     private int getCursorOpacity() {
-        return curOpacities.getOpacity(this.curPosX & 0xF, this.curPosY & 0xF, this.curPosZ & 0xF);
+        return Math.max(1, curOpacities.getOpacity(this.curPosX & 0xF, this.curPosY & 0xF, this.curPosZ & 0xF));
     }
 
     private int getNeighborOpacity(final NeighborInfo info) {
