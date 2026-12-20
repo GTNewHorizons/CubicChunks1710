@@ -36,7 +36,6 @@
 dependencies {
     // ========================= Real Deps ========================= //
     implementation("com.github.GTNewHorizons:GTNHLib:0.11.24:dev")
-    implementation("com.github.GTNewHorizons:RegionLib:v0.1.0-GTNH:dev")
     implementation("com.armisael.palettized:Palettized:0.99.999-world-save-format-local:dev")
     implementation("com.falsepattern:chunkapi-mc1.7.10:0.8.4:dev")
 

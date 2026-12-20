@@ -254,10 +254,6 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.MixinServerConfigurationManager")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
-    MIXIN_REGION_FILE_CACHE(
-        new MixinBuilder("I believe this is for compat but IDK").addCommonMixins("common.MixinRegionFileCache")
-            .setPhase(Phase.EARLY)
-            .setApplyIf(() -> true)),
     MIXIN_ENTITY_LIVING_BASE(new MixinBuilder("Fix enttiy handling").addClientMixins("common.MixinEntityLivingBase")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
@@ -277,10 +273,6 @@ public enum Mixins implements IMixins {
     // =============================================================
     // Client Mixins
     // =============================================================
-    MIXIN_COMPACTION_PROGRESS(new MixinBuilder("Show region compaction progress while loading a world")
-        .addClientMixins("client.MixinLoadingScreenRenderer")
-        .setPhase(Phase.EARLY)
-        .setApplyIf(() -> true)),
     MIXIN_I_CHUNK_PROVIDER_CLIENT(new MixinBuilder("Implements IChunkProviderClient on ChunkProviderClient")
         .addClientMixins("client.IChunkProviderClient")
         .setPhase(Phase.EARLY)

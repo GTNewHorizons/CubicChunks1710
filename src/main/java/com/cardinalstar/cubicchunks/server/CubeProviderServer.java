@@ -20,9 +20,6 @@
  */
 package com.cardinalstar.cubicchunks.server;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -63,7 +60,6 @@ import com.cardinalstar.cubicchunks.world.column.EmptyColumn;
 import com.cardinalstar.cubicchunks.world.cube.BlankCube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.cube.ICubeProviderInternal;
-import com.cardinalstar.cubicchunks.world.savedata.WorldFormatSavedData;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.MultimapBuilder;
 
@@ -124,26 +120,7 @@ public class CubeProviderServer extends ChunkProviderServer
         this.worldGenerator = worldGenerator;
         this.worldServer = worldServer;
         this.profiler = worldServer.theProfiler;
-        try {
-            Path path = worldServer.getSaveHandler()
-                .getWorldDirectory()
-                .toPath();
-
-            if (worldServer.provider.getSaveFolder() != null) {
-                path = path.resolve(worldServer.provider.getSaveFolder());
-            }
-
-            WorldFormatSavedData format = WorldFormatSavedData.get(worldServer);
-
-            this.cubeLoader = new CubeLoaderServer(
-                worldServer,
-                format.getFormat()
-                    .provideStorage(worldServer, path),
-                worldGenerator,
-                new LoadingCallbacks());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        this.cubeLoader = new CubeLoaderServer(worldServer, worldGenerator, new LoadingCallbacks());
 
         this.emptyColumn = new EmptyColumn(worldServer, 0, 0);
         this.emptyCube = new BlankCube(emptyColumn);

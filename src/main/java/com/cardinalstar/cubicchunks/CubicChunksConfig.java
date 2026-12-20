@@ -106,11 +106,6 @@ public class CubicChunksConfig {
         + "fix lighting on the clientside.")
     public static boolean doClientLightFixes = false;
 
-    @Config.LangKey("cubicchunks.config.storage_format")
-    @Config.Comment("The storage format for newly created worlds. If empty, new worlds use bundle storage"
-        + " (cubicchunks:bundles).")
-    public static String storageFormat = "";
-
     @Config.LangKey("cubicchunks.config.spawn_generate_distance_horizontal")
     @Config.Comment("Horizontal distance for initially generated spawn area")
     public static int spawnGenerateDistanceXZ = 12;
@@ -141,15 +136,6 @@ public class CubicChunksConfig {
     @Config.Comment("Maximum amount of time (milliseconds) generating a single chunk can take in vanilla compatibility generator before forcing a "
         + "crash.")
     public static int worldgenWatchdogTimeLimit = 10000;
-
-    @Config.LangKey("cubicchunks.config.compact_regions_on_world_load")
-    @Config.Comment("Enabled by default. Reclaim unused space in Anvil3D region files only during server/world startup. "
-        + "Includes existing DIM<number> and DIM_SPACESTATION<number> folders without loading their chunks, "
-        + "plus custom paths opened during startup. "
-        + "Only files that can shrink are replaced; cube data and compression are unchanged. "
-        + "Large fragmented saves may take longer to start. Gameplay dimension loads and reloads never compact.")
-    @Config.RequiresWorldRestart
-    public static boolean compactRegionsOnWorldLoad = true;
 
     @Config.LangKey("cubicchunks.config.disable_lighting")
     @Config.Comment("Disables all light propagation")
@@ -187,13 +173,6 @@ public class CubicChunksConfig {
             + " are always kept. 0 disables it.")
         @Config.RangeInt(min = 0, max = 4096)
         public int saveCacheMegabytes = 32;
-
-        @Config.LangKey("cubicchunks.config.optimizations.bundle_write_wait_seconds")
-        @Config.Comment("With bundle storage, how long the saved data of an unloaded cube may wait for the other cubes of"
-            + " its 2x2x2 bundle to unload, so that the bundle is written once. The data stays in memory meanwhile."
-            + " 0 writes immediately.")
-        @Config.RangeInt(min = 0, max = 60)
-        public int bundleWriteWaitSeconds = 10;
 
     }
 

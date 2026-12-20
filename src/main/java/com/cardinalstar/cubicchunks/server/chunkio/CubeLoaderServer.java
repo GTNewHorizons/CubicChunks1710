@@ -26,7 +26,6 @@ import com.cardinalstar.cubicchunks.api.XYZMap;
 import com.cardinalstar.cubicchunks.api.XZMap;
 import com.cardinalstar.cubicchunks.api.event.ColumnEvent;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent;
-import com.cardinalstar.cubicchunks.api.world.storage.ICubicStorage;
 import com.cardinalstar.cubicchunks.api.worldgen.GenerationResult;
 import com.cardinalstar.cubicchunks.api.worldgen.IWorldGenerator;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
@@ -79,13 +78,9 @@ public class CubeLoaderServer implements ICubeLoader {
     @Nonnull
     private final BlankCube emptyCube;
 
-    public CubeLoaderServer(WorldServer world, ICubicStorage storage, IWorldGenerator generator,
-        CubeLoaderCallback callback) {
+    public CubeLoaderServer(WorldServer world, IWorldGenerator generator, CubeLoaderCallback callback) {
         this.world = world;
-        this.cubeIO = new CubeIO(
-            storage,
-            generator instanceof IPreloadFailureDelegate delegate ? delegate : null,
-            pos -> cubes.get(pos.getX(), pos.getY(), pos.getZ()) != null);
+        this.cubeIO = new CubeIO(generator instanceof IPreloadFailureDelegate delegate ? delegate : null);
         this.generator = generator;
         this.callback = callback;
 

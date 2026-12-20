@@ -80,7 +80,6 @@ import com.cardinalstar.cubicchunks.world.CubeSpawnerAnimals;
 import com.cardinalstar.cubicchunks.world.ISpawnerAnimals;
 import com.cardinalstar.cubicchunks.world.chunkloader.CubicChunkManager;
 import com.cardinalstar.cubicchunks.world.cube.ICubeProvider;
-import com.cardinalstar.cubicchunks.world.savedata.WorldFormatSavedData;
 import com.cardinalstar.cubicchunks.worldgen.VanillaWorldGenerator;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -166,13 +165,9 @@ public abstract class MixinWorldServer extends MixinWorld implements ICubicWorld
     @Inject(method = "getChunkSaveLocation", at = @At("HEAD"), cancellable = true, remap = false)
     private void redirectChunkSaveLocation(CallbackInfoReturnable<File> cir) {
         if (this.theChunkProviderServer == null) {
-            WorldFormatSavedData format = WorldFormatSavedData.get((WorldServer) (Object) this);
-
-            // noinspection DataFlowIssue
-            cir.setReturnValue(
-                format.getFormat()
-                    .getWorldSaveDirectory(this.saveHandler, (WorldServer) (Object) this)
-                    .toFile());
+            File worldFolder = this.saveHandler.getWorldDirectory();
+            String dimensionFolder = this.provider.getSaveFolder();
+            cir.setReturnValue(dimensionFolder != null ? new File(worldFolder, dimensionFolder) : worldFolder);
         }
     }
 
