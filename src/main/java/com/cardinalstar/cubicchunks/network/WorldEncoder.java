@@ -41,7 +41,6 @@ import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.server.chunkio.CubeClientData;
 import com.cardinalstar.cubicchunks.util.AddressTools;
 import com.cardinalstar.cubicchunks.util.Coords;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.falsepattern.chunk.internal.DataRegistryImpl;
@@ -52,29 +51,16 @@ class WorldEncoder {
     private static final ThreadLocal<byte[]> BUFFER = new ThreadLocal<>();
 
     static void encodeColumn(CCPacketBuffer out, Chunk column) {
-        if (!Mods.ChunkAPI.isModLoaded()) {
-            // 1. biomes
-            out.writeBytes(column.getBiomeArray());
-        } else {
-            byte[] buffer = getBuffer(DataRegistryImpl.maxPacketSize());
-
-            int written = DataRegistryImpl.writeToBuffer(column, 0, true, buffer);
-
-            out.writeByteArray(buffer, 0, written);
-        }
+        byte[] buffer = getBuffer(DataRegistryImpl.maxPacketSize());
+        int written = DataRegistryImpl.writeToBuffer(column, 0, true, buffer);
+        out.writeByteArray(buffer, 0, written);
 
         ((IColumnInternal) column).writeHeightmapDataForClient(out);
     }
 
     static void decodeColumn(CCPacketBuffer in, Chunk column) {
-        if (!Mods.ChunkAPI.isModLoaded()) {
-            // 1. biomes
-            in.readBytes(column.getBiomeArray());
-        } else {
-            byte[] buffer = in.readByteArray(getBuffer(DataRegistryImpl.maxPacketSize()));
-
-            DataRegistryImpl.readFromBuffer(column, 0, true, buffer);
-        }
+        byte[] buffer = in.readByteArray(getBuffer(DataRegistryImpl.maxPacketSize()));
+        DataRegistryImpl.readFromBuffer(column, 0, true, buffer);
 
         ILightingManager lm = ((ICubicWorldInternal) column.worldObj).getLightingManager();
 

@@ -36,7 +36,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.NextTickListEntry;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.event.world.ChunkDataEvent;
 
@@ -50,7 +49,6 @@ import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Coords;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
@@ -74,11 +72,7 @@ class IONbtWriter {
         writeOpacityIndex(column, level);
         writePrecipitationIndex(column, level);
 
-        if (Mods.ChunkAPI.isModLoaded()) {
-            DataRegistryImpl.writeChunkToNBT(column, columnNbt);
-        } else {
-            writeBiomes(column, level);
-        }
+        DataRegistryImpl.writeChunkToNBT(column, columnNbt);
 
         EVENT_BUS.post(new ChunkDataEvent.Save(column, columnNbt));
 
@@ -99,11 +93,7 @@ class IONbtWriter {
             NBTTagCompound section = new NBTTagCompound();
             sections.appendTag(section);
 
-            if (!Mods.ChunkAPI.isModLoaded()) {
-                writeBlocks(cube, section);
-            } else {
-                DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), section);
-            }
+            DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), section);
         }
 
         writeEntities(cube, level);
@@ -132,11 +122,7 @@ class IONbtWriter {
             NBTTagCompound section = new NBTTagCompound();
             sections.appendTag(section);
 
-            if (!Mods.ChunkAPI.isModLoaded()) {
-                writeBlocks(cube, section);
-            } else {
-                DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), section);
-            }
+            DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), section);
         }
 
         writeBiomes(cube, level);
@@ -156,10 +142,6 @@ class IONbtWriter {
         // column properties
         nbt.setByte("v", (byte) 1);
         nbt.setLong("InhabitedTime", column.inhabitedTime);
-    }
-
-    private static void writeBiomes(Chunk column, NBTTagCompound nbt) {// biomes
-        nbt.setByteArray("Biomes", column.getBiomeArray());
     }
 
     private static void writeOpacityIndex(Chunk column, NBTTagCompound nbt) {// light index
@@ -187,24 +169,6 @@ class IONbtWriter {
 
         cubeNbt.setBoolean("initLightDone", cube.isInitialLightingDone());
         cubeNbt.setBoolean("isInHeightMap", cube.isInHeightMap());
-    }
-
-    private static void writeBlocks(Cube cube, NBTTagCompound section) {
-        ExtendedBlockStorage ebs = cube.getStorage();
-        assert ebs != null;
-
-        section.setByteArray("Blocks", ebs.getBlockLSBArray());
-
-        if (ebs.getBlockMSBArray() != null) {
-            section.setByteArray("Add", ebs.getBlockMSBArray().data);
-        }
-        section.setByteArray("Data", ebs.getMetadataArray().data);
-
-        section.setByteArray("BlockLight", ebs.getBlocklightArray().data);
-
-        if (!cube.getWorld().provider.hasNoSky) {
-            section.setByteArray("SkyLight", ebs.getSkylightArray().data);
-        }
     }
 
     private static void writeEntities(Cube cube, NBTTagCompound cubeNbt) {// entities

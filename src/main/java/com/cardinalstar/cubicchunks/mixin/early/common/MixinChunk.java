@@ -24,7 +24,6 @@ import static com.cardinalstar.cubicchunks.util.Coords.blockToCube;
 import static com.cardinalstar.cubicchunks.util.Coords.blockToLocal;
 import static com.cardinalstar.cubicchunks.util.Coords.cubeToMinBlock;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +70,6 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.column.ColumnTileEntityMap;
 import com.cardinalstar.cubicchunks.world.column.CubeMap;
 import com.cardinalstar.cubicchunks.world.column.EmptyEBS;
@@ -212,10 +210,6 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         this.opacityIndex = new HeightMap3D(heightMap, actualHeight);
         // instead of redirecting access to this map, just make the map do the work
         this.chunkTileEntityMap = new ColumnTileEntityMap(this);
-
-        if (!Mods.ChunkAPI.isModLoaded()) {
-            Arrays.fill(getBiomeArray(), (byte) -1);
-        }
     }
 
     /*

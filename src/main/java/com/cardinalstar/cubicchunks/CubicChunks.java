@@ -68,7 +68,10 @@ import cpw.mods.fml.common.network.internal.NetworkModHolder;
 import cpw.mods.fml.common.registry.GameRegistry.UniqueIdentifier;
 
 @ParametersAreNonnullByDefault
-@Mod(modid = CubicChunks.MODID, useMetadata = true, dependencies = "required-after:RegionLib;")
+@Mod(
+    modid = CubicChunks.MODID,
+    useMetadata = true,
+    dependencies = "required-after:RegionLib;required-after:palettized;")
 public class CubicChunks {
 
     public static final int MAX_RENDER_DISTANCE = 64;

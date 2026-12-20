@@ -125,11 +125,6 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.AccessorS23PacketBlockChange")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
-    MIXIN_S23_HEIGHTLIMITS(new MixinBuilder("Changing packet S23 for reading and writing ints to Y values")
-        .addCommonMixins("common.MixinS23PacketBlockChange")
-        .setPhase(Phase.EARLY)
-        .addExcludedMod(Mods.ChunkAPI)
-        .setApplyIf(() -> true)),
     MIXIN_BIOME_GEN_BASE(
         new MixinBuilder("Removes bedrock for pure cubic worlds.").addCommonMixins("common.MixinBiomeGenBase")
             .setPhase(Phase.EARLY)
@@ -382,7 +377,6 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Overwrite ChunkAPI CoordiantePacker algorithm with a CC-compatible one")
             .addCommonMixins("mod.MixinBlockPosUtil")
             .setPhase(Phase.LATE)
-            .addRequiredMod(Mods.ChunkAPI)
             .setApplyIf(() -> true)),
     MIXIN_JOURNEYMAP_RENDER_GUARD(new MixinBuilder("Discard incomplete JourneyMap surface renders")
         .addClientMixins("mod.MixinJourneyMapChunkPainter", "mod.MixinJourneyMapChunkRenderController")
