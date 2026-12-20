@@ -3,7 +3,6 @@ package com.cardinalstar.cubicchunks.lighting;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
-import java.util.Arrays;
 
 import net.minecraft.world.chunk.NibbleArray;
 
@@ -12,8 +11,8 @@ import net.minecraft.world.chunk.NibbleArray;
 /// cubes.
 public final class LightBuffer implements LightGetter, LightSetter {
 
-    private static final VarHandle longView = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
-    private static final VarHandle intView = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
+    private static final VarHandle LONG_VIEW = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
+    private static final VarHandle INT_VIEW = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder()).withInvokeExactBehavior();
 
     private static final long PACK_MASK = 0x0F0F0F0F_0F0F0F0FL;
 
@@ -27,51 +26,70 @@ public final class LightBuffer implements LightGetter, LightSetter {
     private final byte[] lighting = new byte[4096];
 
     public void clear() {
-        Arrays.fill(lighting, (byte) 0);
+        fill(0);
     }
 
     public void fillFrom(LightBuffer src) {
-        System.arraycopy(src.lighting, 0, this.lighting, 0, 4096);
+        if (src == ALL_0) {
+            fill(0);
+        } else if (src == ALL_15) {
+            fill(15);
+        } else {
+            System.arraycopy(src.lighting, 0, this.lighting, 0, 4096);
+        }
     }
 
     public void fill(int value) {
-        Arrays.fill(lighting, (byte) value);
+        long lvalue = 0L;
+
+        for (int i = 0; i < 8; i++) {
+            lvalue <<= 8;
+            lvalue |= value & 0xFF;
+        }
+
+        for (int i = 0; i < 256; i++) {
+            LONG_VIEW.set(lighting, i << 3, lvalue);
+        }
     }
 
     public void fillFrom(NibbleArray nibbleArray) {
         byte[] in = nibbleArray.data;
 
-        for (int i = 0; i < 512; i++) {
-            long unpacked = Long.expand((int) intView.get(in, i << 2), PACK_MASK);
+        for (int i = 0; i < 256; i++) {
+            long unpacked = Long.expand((int) INT_VIEW.get(in, i << 2), PACK_MASK);
 
-            longView.set(lighting, i << 3, unpacked);
+            LONG_VIEW.set(lighting, i << 3, unpacked);
         }
     }
 
     public void insertInto(NibbleArray nibbleArray) {
         if (this == ALL_0) {
-            for (int i = 0; i < 512; i++) {
-                intView.set(nibbleArray.data, i << 2, (int) 0);
+            for (int i = 0; i < 256; i++) {
+                LONG_VIEW.set(nibbleArray.data, i << 3, 0L);
             }
             return;
         }
 
         if (this == ALL_15) {
-            for (int i = 0; i < 512; i++) {
-                intView.set(nibbleArray.data, i << 2, (int) 0xFFFFFFFF);
+            for (int i = 0; i < 256; i++) {
+                LONG_VIEW.set(nibbleArray.data, i << 3, -1L);
             }
             return;
         }
 
         for (int i = 0; i < 512; i++) {
-            long unpacked = (long) longView.get(this.lighting, i << 3);
+            long unpacked = (long) LONG_VIEW.get(this.lighting, i << 3);
 
             unpacked = (unpacked | (unpacked >>> 4)) & 0x00FF00FF00FF00FFL;
             unpacked = (unpacked | (unpacked >>> 8)) & 0x0000FFFF0000FFFFL;
             unpacked = (unpacked | (unpacked >>> 16)) & 0x00000000FFFFFFFFL;
 
-            intView.set(nibbleArray.data, i << 2, (int) unpacked);
+            INT_VIEW.set(nibbleArray.data, i << 2, (int) unpacked);
         }
+    }
+
+    public boolean isMutable() {
+        return this != ALL_0 && this != ALL_15;
     }
 
     @Override

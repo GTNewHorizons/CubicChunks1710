@@ -27,11 +27,12 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.chunk.Chunk;
 
 import com.cardinalstar.cubicchunks.api.ICube;
+import com.cardinalstar.cubicchunks.server.chunkio.CubeLoaderCallback;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 
 @ParametersAreNonnullByDefault
 // TODO: make this a real API
-public interface ILightingManager {
+public interface ILightingManager extends CubeLoaderCallback {
 
     default void doOnBlockSetLightUpdates(Chunk column, int localX, int y1, int y2, int localZ) {
         updateLightBetween(column, localX, y1, y2, localZ);
@@ -42,10 +43,6 @@ public interface ILightingManager {
     default void onSendCubes() {
         processUpdates();
     }
-
-    void onCubeLoad(Cube cube);
-
-    void onCubeUnload(Cube cube);
 
     default void onGetLight(EnumSkyBlock type, int x, int y, int z) {
         flushUpdates(x >> 4, y >> 4, z >> 4);

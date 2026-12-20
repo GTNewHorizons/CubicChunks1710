@@ -642,7 +642,7 @@ public class Cube implements ICube {
         }
 
         ((ICubicWorldInternal) world).getLightingManager()
-            .onCubeLoad(this);
+            .onCubeLoaded(this);
         CompatHandler.onCubeLoad(new ChunkEvent.Load(getColumn()));
         EVENT_BUS.post(new CubeEvent.Load(world, this));
     }
@@ -734,7 +734,7 @@ public class Cube implements ICube {
     public void onCubeUnload() {
         EVENT_BUS.post(new CubeEvent.Unload(this.world, this));
         ((ICubicWorldInternal) this.world).getLightingManager()
-            .onCubeUnload(this);
+            .onCubeUnloaded(this);
 
         if (!isCubeLoaded) {
             CubicChunks.LOGGER.error("Attempting to unload already unloaded cube at " + this.getCoords());

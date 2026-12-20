@@ -1,15 +1,18 @@
 package com.cardinalstar.cubicchunks.lighting;
 
-import org.jetbrains.annotations.Nullable;
-
+import com.cardinalstar.cubicchunks.lighting.LightWorld.LightWorldCursor;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.objects.ObjectIntPair;
+import lombok.Getter;
 
 public final class NeighbourLightPropagator {
 
     private final IntArrayList[] lightingQueues = new IntArrayList[15];
 
+    @Getter
     private int updates = 0;
+
+    @Getter
+    private int updateMask = 0;
 
     /// -Y
     private static final int DOWN = 0b1;
@@ -30,29 +33,30 @@ public final class NeighbourLightPropagator {
         }
     }
 
-    public ObjectIntPair<LightBuffer> spreadFromNeighbours(BlockOpacities opacities, @Nullable LightBuffer[] selfLighting, LightBuffer prevBuffer) {
+    public void spreadFromNeighbours(LightWorldCursor cursor, int cX, int cY, int cZ) {
         for (var queue : lightingQueues) {
             queue.clear();
         }
 
         this.updates = 0;
+        this.updateMask = 0;
 
-        var selfInputBuffer = selfLighting[index(0, 0, 0)];
+        var selfInputBuffer = cursor.getLatestLight(cX, cY, cZ);
 
-        if (selfInputBuffer == LightBuffer.ALL_15) return LightBuffer.ALL_15;
-
-        LightBuffer neighbour = selfLighting[index(-1, 0, 0)];
-
-        LightBuffer selfOutput;
-
-        if (prevBuffer == null) {
-            selfOutput = new LightBuffer();
-
-            //noinspection DataFlowIssue
-            selfOutput.fillFrom(selfInputBuffer);
-        } else {
-            selfOutput = prevBuffer;
+        if (selfInputBuffer == LightBuffer.ALL_15) {
+            cursor.setNextLight(cX, cY, cZ, LightBuffer.ALL_15);
+            return;
         }
+
+        var opacities = cursor.getOpacities(cX, cY, cZ);
+
+        LightBuffer selfOutput = new LightBuffer();
+
+        selfOutput.fillFrom(selfInputBuffer);
+
+        cursor.setNextLight(cX, cY, cZ, selfOutput);
+
+        LightBuffer neighbour = cursor.getLatestLight(cX - 1, cY, cZ);
 
         if (neighbour != null) {
             for (int y = 0; y < 16; y++) {
@@ -62,7 +66,7 @@ public final class NeighbourLightPropagator {
             }
         }
 
-        neighbour = selfLighting[index(1, 0, 0)];
+        neighbour = cursor.getLatestLight(cX + 1, cY, cZ);
 
         if (neighbour != null) {
             for (int y = 0; y < 16; y++) {
@@ -72,7 +76,7 @@ public final class NeighbourLightPropagator {
             }
         }
 
-        neighbour = selfLighting[index(0, -1, 0)];
+        neighbour = cursor.getLatestLight(cX, cY - 1, cZ);
 
         if (neighbour != null) {
             for (int x = 0; x < 16; x++) {
@@ -82,7 +86,7 @@ public final class NeighbourLightPropagator {
             }
         }
 
-        neighbour = selfLighting[index(0, 1, 0)];
+        neighbour = cursor.getLatestLight(cX, cY + 1, cZ);
 
         if (neighbour != null) {
             for (int z = 0; z < 16; z++) {
@@ -92,7 +96,7 @@ public final class NeighbourLightPropagator {
             }
         }
 
-        neighbour = selfLighting[index(0, 0, -1)];
+        neighbour = cursor.getLatestLight(cX, cY, cZ - 1);
 
         if (neighbour != null) {
             for (int y = 0; y < 16; y++) {
@@ -102,7 +106,7 @@ public final class NeighbourLightPropagator {
             }
         }
 
-        neighbour = selfLighting[index(0, 0, 1)];
+        neighbour = cursor.getLatestLight(cX, cY, cZ + 1);
 
         if (neighbour != null) {
             for (int y = 0; y < 16; y++) {
@@ -124,8 +128,6 @@ public final class NeighbourLightPropagator {
                 spread(x(pos), y(pos), z(pos), mask(pos), lightLevel, opacities, selfOutput);
             }
         }
-
-        return ObjectIntPair.of(selfOutput, updates);
     }
 
     private void spread(int x, int y, int z, int spreadMask, byte light, BlockOpacities opacities, LightBuffer buffer) {
@@ -156,6 +158,24 @@ public final class NeighbourLightPropagator {
 
             if (light > 1) {
                 lightingQueues[15 - light].add(pack(x, y, z, mask));
+            }
+
+            if (x == 0) {
+                updateMask |= WEST;
+            } else if (x == 15) {
+                updateMask |= EAST;
+            }
+
+            if (y == 0) {
+                updateMask |= DOWN;
+            } else if (y == 15) {
+                updateMask |= UP;
+            }
+
+            if (z == 0) {
+                updateMask |= NORTH;
+            } else if (z == 15) {
+                updateMask |= SOUTH;
             }
         }
     }

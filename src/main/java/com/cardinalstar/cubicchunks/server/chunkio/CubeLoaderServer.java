@@ -103,6 +103,8 @@ public class CubeLoaderServer implements ICubeLoader {
         if (--pauseLoadCalls == 0) {
             for (Chunk column : pendingColumnLoads) {
                 callback.onColumnLoaded(column);
+                ((ICubicWorldInternal) world).getLightingManager()
+                    .onColumnLoaded(column);
             }
 
             pendingColumnLoads.clear();
@@ -495,6 +497,8 @@ public class CubeLoaderServer implements ICubeLoader {
             pendingColumnLoads.add(column);
         } else {
             callback.onColumnLoaded(column);
+            ((ICubicWorldInternal) world).getLightingManager()
+                .onColumnLoaded(column);
         }
     }
 
@@ -691,6 +695,8 @@ public class CubeLoaderServer implements ICubeLoader {
                 cubeIO.saveColumn(pos, column, true);
             } finally {
                 callback.onColumnUnloaded(column);
+                ((ICubicWorldInternal) world).getLightingManager()
+                    .onColumnUnloaded(column);
             }
         }
     }

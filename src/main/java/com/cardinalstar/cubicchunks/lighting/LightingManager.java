@@ -73,7 +73,14 @@ public class LightingManager implements ILightingManager {
     }
 
     @Override
-    public void onCubeLoad(Cube cube) {
+    public void onColumnUnloaded(Chunk column) {
+        if (skyLightEngine != null) {
+            skyLightEngine.onColumnUnload(column.xPosition, column.zPosition);
+        }
+    }
+
+    @Override
+    public void onCubeLoaded(Cube cube) {
         if (CubicChunksConfig.disableLighting) {
             return;
         }
@@ -82,12 +89,12 @@ public class LightingManager implements ILightingManager {
         LightingHooks.scheduleRelightChecksForCubeBoundaries(world, cube);
 
         if (skyLightEngine != null) {
-            skyLightEngine.enqueueSkylightUpdate(cube.getX(), cube.getY(), cube.getZ());
+            skyLightEngine.onCubeLoaded(cube);
         }
     }
 
     @Override
-    public void onCubeUnload(Cube cube) {
+    public void onCubeUnloaded(Cube cube) {
         statusTracker.onCubeUnloaded(cube.getX(), cube.getY(), cube.getZ());
 
         if (skyLightEngine != null) {
@@ -107,7 +114,7 @@ public class LightingManager implements ILightingManager {
             lightEngine.scheduleLightUpdate(lightType, x, y, z);
         } else {
             if (skyLightEngine != null) {
-                skyLightEngine.enqueueSkylightUpdate(x >> 4, y >> 4, z >> 4);
+                skyLightEngine.onBlockChanged(x, y, z);
             }
         }
 
