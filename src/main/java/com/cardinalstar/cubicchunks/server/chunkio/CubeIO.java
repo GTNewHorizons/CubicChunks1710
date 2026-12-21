@@ -64,6 +64,10 @@ public class CubeIO implements ICubeIO {
     @Desugar
     private record SaveCube(CubePos pos, NBTTagCompound tag) implements Savable {}
 
+    private enum Sync implements Savable {
+        INSTANCE
+    }
+
     public CubeIO(WorldServer world, IPreloadFailureDelegate preloadFailures) {
         this.dimensionFolder = world.getChunkSaveLocation();
         this.preloadFailures = preloadFailures;
@@ -114,6 +118,7 @@ public class CubeIO implements ICubeIO {
                 try {
                     Map<ChunkCoordIntPair, NBTTagCompound> columns = new Object2ObjectOpenHashMap<>();
                     Map<ChunkPosition, NBTTagCompound> cubes = new Object2ObjectOpenHashMap<>();
+                    boolean sync = false;
 
                     for (ITaskFuture<Savable, Void> task : tasks) {
                         Savable savable = task.getTask();
@@ -125,10 +130,15 @@ public class CubeIO implements ICubeIO {
                         if (savable instanceof SaveCube cube) {
                             cubes.put(toSection(cube.pos), cube.tag);
                         }
+
+                        if (savable == Sync.INSTANCE) {
+                            sync = true;
+                        }
                     }
 
                     if (!columns.isEmpty()) PalettizedChunks.writeColumns(dimensionFolder, columns);
                     if (!cubes.isEmpty()) PalettizedChunks.writeSections(dimensionFolder, cubes);
+                    if (sync) PalettizedChunks.flush(dimensionFolder);
                 } catch (IOException e) {
                     CubicChunks.LOGGER.error("Could not save columns or cubes", e);
                     ex = e;
@@ -352,6 +362,11 @@ public class CubeIO implements ICubeIO {
         while (columnCache.pendingCount() > 0 || cubeCache.pendingCount() > 0) {
             Thread.yield();
         }
+    }
+
+    @Override
+    public void sync() {
+        TaskPool.submit(saveExecutor, Sync.INSTANCE);
     }
 
     // only used by "/save-all flush" command

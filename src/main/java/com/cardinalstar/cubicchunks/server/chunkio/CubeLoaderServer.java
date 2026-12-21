@@ -332,6 +332,7 @@ public class CubeLoaderServer implements ICubeLoader {
                 cubeIO.saveColumn(column.pos, column.column);
             }
         }
+        cubeIO.sync();
     }
 
     @Override

@@ -30,6 +30,9 @@ public interface ICubeIO extends Flushable, Closeable {
         saveCube(pos, cube, false);
     }
 
+    /// Forces the saves queued before this call to disk once they are written
+    void sync();
+
     NBTTagCompound loadColumn(ChunkCoordIntPair pos) throws LoadFailureException;
 
     NBTTagCompound loadCube(CubePos pos) throws LoadFailureException;
