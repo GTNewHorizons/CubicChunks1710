@@ -12,7 +12,6 @@ import com.github.luben.zstd.ZstdException;
 
 final class ZstdCodec {
 
-    static final int MAGIC = 0xFD2FB528;
     static final int MAX_RECORD_BYTES = 64 * 1024 * 1024;
 
     // Bound retained native contexts even when callers use short-lived threads.

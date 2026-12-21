@@ -27,7 +27,6 @@ import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import net.minecraft.block.Block;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
@@ -99,10 +98,10 @@ class WorldEncoder {
     }
 
     /**
-     * Sets a client cube's blocks and biomes from decoded client data and creates its tile entities at the positions
-     * the server sent ({@code tiles}, local addresses).
+     * Sets a client cube's blocks, light and biomes from decoded client data and creates its tile entities at the
+     * positions the server sent ({@code tiles}, local addresses).
      */
-    static void applyCube(Cube cube, World world, @Nullable NBTTagCompound clientData, short[] tiles) {
+    static void applyCube(Cube cube, World world, @Nullable byte[] clientData, short[] tiles) {
         cacheTileEntityBlockData(cube);
 
         CubeClientData.apply(cube, clientData);
