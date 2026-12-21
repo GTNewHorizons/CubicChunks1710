@@ -80,7 +80,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
     public CubeLoaderServer(WorldServer world, IWorldGenerator generator, CubeLoaderCallback callback) {
         this.world = world;
-        this.cubeIO = new CubeIO(generator instanceof IPreloadFailureDelegate delegate ? delegate : null);
+        this.cubeIO = new CubeIO(world, generator instanceof IPreloadFailureDelegate delegate ? delegate : null);
         this.generator = generator;
         this.callback = callback;
 
@@ -450,11 +450,6 @@ public class CubeLoaderServer implements ICubeLoader {
             startCubes,
             cubes.getSize(),
             startCols - autoCols);
-    }
-
-    @Override
-    public void tickIO() {
-        cubeIO.tick();
     }
 
     @Override

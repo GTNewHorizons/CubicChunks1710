@@ -131,10 +131,10 @@ public class IONbtReader {
     }
 
     static CubeInitLevel getCubeInitLevel(NBTTagCompound nbt) {
-        NBTTagCompound level = nbt.getCompoundTag("Level");
+        NBTTagCompound cubicChunksTag = nbt.getCompoundTag("CubicChunks");
 
-        short population = level.getShort("population");
-        boolean initLightDone = level.getBoolean("initLightDone");
+        short population = cubicChunksTag.getShort("population");
+        boolean initLightDone = cubicChunksTag.getBoolean("initLightDone");
 
         if (population != Cube.POP_ALL) return CubeInitLevel.Generated;
 
@@ -157,65 +157,37 @@ public class IONbtReader {
         }
 
         World world = column.worldObj;
-        NBTTagCompound level = nbt.getCompoundTag("Level");
-
-        // check the version number
-        byte version = level.getByte("v");
-        if (version != 1) {
-            throw new IllegalArgumentException(
-                String.format("Cube at CubePos:(%d, %d, %d), has wrong version! %d", cubeX, cubeY, cubeZ, version));
-        }
-
-        // check the coordinates
-        int xCheck = level.getInteger("x");
-        int yCheck = level.getInteger("y");
-        int zCheck = level.getInteger("z");
-
-        if (xCheck != cubeX || yCheck != cubeY || zCheck != cubeZ) {
-            throw new IOException(
-                String.format(
-                    "Cube is corrupted! Expected (%d,%d,%d) but got (%d,%d,%d). Cube will be regenerated.",
-                    cubeX,
-                    cubeY,
-                    cubeZ,
-                    xCheck,
-                    yCheck,
-                    zCheck));
-        }
+        NBTTagCompound cubicChunksTag = nbt.getCompoundTag("CubicChunks");
 
         // build the cube
         final Cube cube = new Cube(column, cubeY);
 
         // set the worldgen stage
-        cube.setPopulationStatus(level.getShort("population"));
+        cube.setPopulationStatus(cubicChunksTag.getShort("population"));
 
         // this status will get unset again in readLightingInfo() if the lighting engine is changed (LightingInfoType).
-        cube.setInitialLightingDone(level.getBoolean("initLightDone"));
-        cube.setInHeightMap(level.getBoolean("isInHeightMap"));
-
-        NBTTagList sections = level.getTagList("Sections", NBT.TAG_COMPOUND);
+        cube.setInitialLightingDone(cubicChunksTag.getBoolean("initLightDone"));
+        cube.setInHeightMap(cubicChunksTag.getBoolean("isInHeightMap"));
 
         // Block loading has to be done before TE loading, otherwise the TEs get deleted
-        if (sections.tagCount() > 0) {
-            NBTTagCompound section = sections.getCompoundTagAt(0);
-
-            section.setInteger("Y", cubeY);
+        if (nbt.hasKey("Palettized", NBT.TAG_BYTE_ARRAY)) {
+            nbt.setInteger("Y", cubeY);
 
             ExtendedBlockStorage ebs = new ExtendedBlockStorage(
                 Coords.cubeToMinBlock(cube.getY()),
                 !cube.getWorld().provider.hasNoSky);
 
-            DataRegistryImpl.readSubChunkFromNBT(cube.getColumn(), ebs, section);
+            DataRegistryImpl.readSubChunkFromNBT(cube.getColumn(), ebs, nbt);
 
             ebs.removeInvalidBlocks();
             cube.setStorageFromSave(ebs);
         }
 
-        readBiomes(cube, level);
-        readEntities(level, world, cube);
-        readTileEntities(level, world, cube);
-        readScheduledBlockTicks(level, world);
-        readLightingInfo(cube, level, world);
+        readBiomes(cube, cubicChunksTag);
+        readEntities(nbt, world, cube);
+        readTileEntities(nbt, world, cube);
+        readScheduledBlockTicks(nbt, world);
+        readLightingInfo(cube, cubicChunksTag, world);
 
         cube.getColumn()
             .preCacheCube(cube);

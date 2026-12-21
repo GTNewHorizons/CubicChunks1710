@@ -79,28 +79,21 @@ class IONbtWriter {
         return columnNbt;
     }
 
+    /** Builds the cube's tag in the section layout that {@code PalettizedChunks.writeSections} stores. */
     static NBTTagCompound write(final Cube cube) {
         NBTTagCompound cubeNbt = new NBTTagCompound();
-        // Added to preserve compatibility with vanilla NBT chunk format.
-        NBTTagCompound level = new NBTTagCompound();
-        cubeNbt.setTag("Level", level);
-        writeBaseCube(cube, level);
-
         if (cube.getStorage() != null) {
-            NBTTagList sections = new NBTTagList();
-            level.setTag("Sections", sections);
-
-            NBTTagCompound section = new NBTTagCompound();
-            sections.appendTag(section);
-
-            DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), section);
+            DataRegistryImpl.writeSubChunkToNBT(cube.getColumn(), cube.getStorage(), cubeNbt);
         }
+        writeEntities(cube, cubeNbt);
+        writeTileEntities(cube, cubeNbt);
+        writeScheduledTicks(cube, cubeNbt);
 
-        writeEntities(cube, level);
-        writeTileEntities(cube, level);
-        writeScheduledTicks(cube, level);
-        writeLightingInfo(cube, level);
-        writeBiomes(cube, level);
+        NBTTagCompound cubicChunksTag = new NBTTagCompound();
+        cubeNbt.setTag("CubicChunks", cubicChunksTag);
+        writeBaseCube(cube, cubicChunksTag);
+        writeLightingInfo(cube, cubicChunksTag);
+        writeBiomes(cube, cubicChunksTag);
 
         EVENT_BUS.post(new DataSave(cube.getWorld(), cube, cubeNbt));
 
@@ -157,13 +150,6 @@ class IONbtWriter {
     }
 
     private static void writeBaseCube(Cube cube, NBTTagCompound cubeNbt) {
-        cubeNbt.setByte("v", (byte) 1);
-
-        // coords
-        cubeNbt.setInteger("x", cube.getX());
-        cubeNbt.setInteger("y", cube.getY());
-        cubeNbt.setInteger("z", cube.getZ());
-
         // save the worldgen stage and the target stage
         cubeNbt.setShort("population", cube.getPopulationStatus());
 
