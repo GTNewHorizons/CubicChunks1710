@@ -12,8 +12,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(WorldGenMinable.class)
 public class MixinWorldGenMinable {
 
-    @Redirect(method = "generate", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;setBlock(IIILnet/minecraft/block/Block;II)Z"))
-    private boolean cc$disableBlockUpdates(World instance, int x, int y, int z, Block blockIn, int metadataIn, int flags) {
+    @Redirect(
+        method = "generate",
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;setBlock(IIILnet/minecraft/block/Block;II)Z"))
+    private boolean cc$disableBlockUpdates(World instance, int x, int y, int z, Block blockIn, int metadataIn,
+        int flags) {
         return instance.setBlock(x, y, z, blockIn, metadataIn, blockIn instanceof BlockFalling ? flags : 0);
     }
 }

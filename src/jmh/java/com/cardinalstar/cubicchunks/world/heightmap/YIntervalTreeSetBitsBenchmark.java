@@ -67,9 +67,7 @@ public class YIntervalTreeSetBitsBenchmark {
         int bits = 0;
         for (int i = 0; i < CUBE_SIZE; i++) {
             int y = cube * CUBE_SIZE + i;
-            boolean solid = y <= surface && !(y >= caveLo && y <= caveHi)
-                && !(y >= 40 && y <= 42)
-                && y != 44;
+            boolean solid = y <= surface && !(y >= caveLo && y <= caveHi) && !(y >= 40 && y <= 42) && y != 44;
             solid |= y >= 100 && y <= 103;
             if (solid) bits |= 1 << i;
         }
