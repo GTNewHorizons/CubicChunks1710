@@ -31,6 +31,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.NibbleArray;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cardinalstar.cubicchunks.lighting.LightWorld.LightWorldCursor;
@@ -44,6 +45,7 @@ import com.cardinalstar.cubicchunks.util.HashSet3D;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import it.unimi.dsi.fastutil.Pair;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import lombok.SneakyThrows;
 import lombok.extern.log4j.Log4j2;
@@ -156,6 +158,11 @@ public class SkyLightEngine {
         HashSet3D needsSelfRelight = new HashSet3D();
         HashSet3D needsReflood = new HashSet3D();
 
+        // Light from a requested cube can only reach the cubes adjacent to it (including diagonals), so the flood fill
+        // below can never leave this window
+        HashSet3D floodWindow = new HashSet3D();
+        LongArrayList floodFrontier = new LongArrayList();
+
         // Relight the self-lighting for the requested cubes
         this.cubeRelightQueue.forEach((long l) -> {
             int cX = Coords.x(l);
@@ -164,18 +171,49 @@ public class SkyLightEngine {
 
             needsSelfRelight.add(cX, cY, cZ);
             needsReflood.add(cX, cY, cZ);
+            floodFrontier.add(l);
+
+            for (int dX = -1; dX <= 1; dX++) {
+                for (int dY = -1; dY <= 1; dY++) {
+                    for (int dZ = -1; dZ <= 1; dZ++) {
+                        floodWindow.add(cX + dX, cY + dY, cZ + dZ);
+                    }
+                }
+            }
+        });
+
+        // Reset every cube that light from a requested cube could have reached, including around edges and corners.
+        // Otherwise stale light in those cubes gets pulled back into the requested cubes and slowly ramps down.
+        while (!floodFrontier.isEmpty()) {
+            long l = floodFrontier.popLong();
+
+            int cX = Coords.x(l);
+            int cY = Coords.y(l);
+            int cZ = Coords.z(l);
 
             var opacities = cursor.getOpacities(cX, cY, cZ);
 
             for (var dir : ForgeDirection.VALID_DIRECTIONS) {
-                var adj = cursor.getOpacities(cX + dir.offsetX, cY + dir.offsetY, cZ + dir.offsetZ);
+                int nX = cX + dir.offsetX;
+                int nY = cY + dir.offsetY;
+                int nZ = cZ + dir.offsetZ;
 
-                if (adj.isImmutable()) continue;
+                if (!floodWindow.contains(nX, nY, nZ) || needsReflood.contains(nX, nY, nZ)) continue;
+
+                var adj = cursor.getOpacities(nX, nY, nZ);
+
+                if (adj == BlockOpacities.OPAQUE) continue;
 
                 if (opacities.neighbourNeedsFloodFill(adj, dir.ordinal())) {
-                    needsReflood.add(cX + dir.offsetX, cY + dir.offsetY, cZ + dir.offsetZ);
+                    needsReflood.add(nX, nY, nZ);
+                    floodFrontier.add(Coords.key(nX, nY, nZ));
                 }
             }
+        }
+
+        // The flood fill has accounted for these block changes, so the transfer masks can be trusted again
+        this.cubeRelightQueue.forEach((long l) -> {
+            cursor.getOpacities(Coords.x(l), Coords.y(l), Coords.z(l)).clearDirtySides();
         });
 
         needsSelfRelight.forEach((cX, cY, cZ) -> {
@@ -284,7 +322,15 @@ public class SkyLightEngine {
             Cube cube = cursor.getCube(x, y, z);
 
             cursor.flip(x, y, z);
-            cursor.getLatestLight(x, y, z).insertInto(cube.getOrCreateStorage().getSkylightArray());
+
+            var ebs = cube.getOrCreateStorage();
+
+            var light = cube.getOrCreateStorage().getSkylightArray();
+            if (light == null) {
+                ebs.setBlocklightArray(light = new NibbleArray(4096, 4));
+            }
+
+            cursor.getLatestLight(x, y, z).insertInto(light);
 
             playerManager.markSkyLightDirty(cube);
         });

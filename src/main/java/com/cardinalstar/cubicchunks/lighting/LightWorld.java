@@ -184,8 +184,13 @@ public class LightWorld {
         public void onBlockChanged(int bX, int bY, int bZ) {
             var cube = getCubeWrapper(bX >> 4, bY >> 4, bZ >> 4);
 
-            if (cube == null || !cube.cube.isFullyPopulated()) return;
-            if (cube.cube.isEmpty()) return;
+            if (cube == null) return;
+
+            if (!cube.cube.isFullyPopulated() || cube.cube.isEmpty()) {
+                // changes aren't tracked while the cube uses a shared opacity instance, so the cached one is stale
+                cube.opacities = null;
+                return;
+            }
 
             cube.getOpacities().updateBlock(bX & 0xF, bY & 0xF, bZ & 0xF);
         }

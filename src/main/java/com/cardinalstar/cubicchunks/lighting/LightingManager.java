@@ -101,7 +101,14 @@ public class LightingManager implements ILightingManager {
             skyLightEngine.onCubeUnloaded(cube.getX(), cube.getY(), cube.getZ());
         }
 
-        flushUpdates(cube.getX(), cube.getY(), cube.getZ());
+        // don't do onAccess light updates on the client, only update on tick
+        if (!world.isRemote) {
+            if (CubicChunksConfig.disableLighting) {
+                return;
+            }
+
+            lightEngine.processLightUpdates();
+        }
     }
 
     @Override

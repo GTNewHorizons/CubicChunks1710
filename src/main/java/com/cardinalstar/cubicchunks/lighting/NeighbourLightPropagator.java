@@ -79,8 +79,8 @@ public final class NeighbourLightPropagator {
         neighbour = cursor.getLatestLight(cX, cY - 1, cZ);
 
         if (neighbour != null) {
-            for (int x = 0; x < 16; x++) {
-                for (int z = 0; z < 16; z++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
                     push(x, 0, z, ~DOWN, neighbour.getLight(x, 15, z), opacities, selfOutput);
                 }
             }

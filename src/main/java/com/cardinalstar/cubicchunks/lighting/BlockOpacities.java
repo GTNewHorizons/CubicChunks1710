@@ -6,14 +6,12 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.block.Block;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
-
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.jetbrains.annotations.NotNull;
 
 import com.cardinalstar.cubicchunks.mixin.api.EBSExt;
 import com.github.bsideup.jabel.Desugar;
-import lombok.SneakyThrows;
 
 public final class BlockOpacities {
 
@@ -106,14 +104,26 @@ public final class BlockOpacities {
         Arrays.fill(transferMasks, -1L);
     }
 
-    @SneakyThrows
     private static boolean hasCustomOpacity(Block block) {
-        if (block.getClass().getMethod("getLightOpacity", IBlockAccess.class, int.class, int.class, int.class).getDeclaringClass() != Block.class) return true;
-        if (block.getClass().getMethod("getLightOpacity").getDeclaringClass() != Block.class) return true;
+        try {
+            if (block.getClass().getMethod("func_149717_k", IBlockAccess.class, int.class, int.class, int.class).getDeclaringClass() != Block.class) return true;
+            if (block.getClass().getMethod("func_149717_k").getDeclaringClass() != Block.class) return true;
+        } catch (Exception e) {
+            // do nothing
+        }
+
+        try {
+            if (block.getClass().getMethod("getLightOpacity", IBlockAccess.class, int.class, int.class, int.class).getDeclaringClass() != Block.class) return true;
+            if (block.getClass().getMethod("getLightOpacity").getDeclaringClass() != Block.class) return true;
+        } catch (Exception e) {
+            // do nothing
+        }
 
         return false;
     }
 
+    /// This method is pulled out of [#fetchOpacity(int, int, int)] so that it can be trivially inlined.
+    /// [#fetchOpacity(int, int, int)] is rarely called, so [#getOpacity(int, int, int)] should be fast.
     public byte getOpacity(int x, int y, int z) {
         if (this.opacityOverride != -1) return opacityOverride;
 
@@ -125,6 +135,16 @@ public final class BlockOpacities {
 
         if (cached != 0) return (byte) (cached - 1);
 
+        byte blockOpacity = fetchOpacity(x, y, z);
+
+        ebsOpacityCache[(y << 8) | (z << 4) | x] = (byte) (blockOpacity + 1);
+
+        updateTransfer(x, y, z, blockOpacity);
+
+        return blockOpacity;
+    }
+
+    private byte fetchOpacity(int x, int y, int z) {
         byte blockOpacity;
 
         if (ebs instanceof EBSExt ext) {
@@ -167,7 +187,7 @@ public final class BlockOpacities {
 
                 assert world != null;
                 synchronized (world) {
-                    blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, baseX + x, baseY + y ,baseZ + z), 0, 15);
+                    blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, baseX + x, baseY + y,baseZ + z), 0, 15);
                 }
             }
         } else {
@@ -179,10 +199,6 @@ public final class BlockOpacities {
                 blockOpacity = (byte) Math.clamp(block.getLightOpacity(world, baseX + x, baseY + y, baseZ + z), 0, 15);
             }
         }
-
-        ebsOpacityCache[(y << 8) | (z << 4) | x] = (byte) (blockOpacity + 1);
-
-        updateTransfer(x, y, z, blockOpacity);
 
         return blockOpacity;
     }
@@ -197,6 +213,10 @@ public final class BlockOpacities {
         if (z == 15) dirtySides[SOUTH] = true;
         if (x == 0) dirtySides[WEST] = true;
         if (x == 15) dirtySides[EAST] = true;
+    }
+
+    public void clearDirtySides() {
+        Arrays.fill(dirtySides, false);
     }
 
     public boolean isImmutable() {
