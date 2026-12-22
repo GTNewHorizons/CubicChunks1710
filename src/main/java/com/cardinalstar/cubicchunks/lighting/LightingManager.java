@@ -29,7 +29,7 @@ import java.util.Arrays;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
-import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -41,6 +41,7 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.lighting.phosphor.LightingHooks;
 import com.cardinalstar.cubicchunks.lighting.phosphor.PhosphorLightEngine;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
+import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
 import com.cardinalstar.cubicchunks.util.Coords;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
@@ -112,44 +113,40 @@ public class LightingManager implements ILightingManager {
         }
     }
 
-    /** Saved as each cube's LightingInfoType. */
-    public static final String ID = "phosphor_cc";
-
     @Override
-    public String getId() {
-        return ID;
-    }
-
-    @Override
-    public void writeToNbt(ICube cube, NBTTagCompound lightingInfo) {
-        lightingInfo.setIntArray("LastHeightMap", currentHeights(cube.getColumn()));
-        LightingHooks.writeNeighborLightChecksToNBT(cube, lightingInfo);
-    }
-
-    @Override
-    public void readFromNbt(ICube cube, NBTTagCompound lightingInfo) {
-        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
-
-        lightData.lastHeightMap = lightingInfo.hasKey("LastHeightMap") ? lightingInfo.getIntArray("LastHeightMap")
-            : null;
-        if (lightData.lastHeightMap != null) {
-            Arrays.fill(lightData.lastSaveHeightMapInfo, 0L);
-            for (int i = 0; i < lightData.lastHeightMap.length; i++) {
-                int cy = Coords.blockToCube(lightData.lastHeightMap[i] - 1);
-                int flags = 0;
-                if (cy >= cube.getY()) {
-                    flags |= 1;
-                }
-                if (cy <= cube.getY()) {
-                    flags |= 2;
-                }
-                int idx = i >> 5;
-                int bit = (i & 31) << 1;
-
-                lightData.lastSaveHeightMapInfo[idx] |= (long) flags << bit;
-            }
+    public void writeLightData(ICube cube, CCPacketBuffer out) {
+        int minY = Coords.cubeToMinBlock(cube.getY());
+        for (int height : currentHeights(cube.getColumn())) {
+            out.writeByte(MathHelper.clamp_int(height, minY, minY + Cube.SIZE + 1) - minY);
         }
-        LightingHooks.readNeighborLightChecksFromNBT(cube, lightingInfo);
+        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
+        out.writeLong(lightData.neighborLightChecksSky);
+        out.writeLong(lightData.neighborLightChecksBlock);
+    }
+
+    @Override
+    public void readLightData(ICube cube, CCPacketBuffer in) {
+        int minY = Coords.cubeToMinBlock(cube.getY());
+        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
+        lightData.lastHeightMap = new int[Cube.SIZE * Cube.SIZE];
+        Arrays.fill(lightData.lastSaveHeightMapInfo, 0L);
+        for (int i = 0; i < lightData.lastHeightMap.length; i++) {
+            lightData.lastHeightMap[i] = minY + in.readByte();
+            int cy = Coords.blockToCube(lightData.lastHeightMap[i] - 1);
+            int flags = 0;
+            if (cy >= cube.getY()) {
+                flags |= 1;
+            }
+            if (cy <= cube.getY()) {
+                flags |= 2;
+            }
+            int idx = i >> 5;
+            int bit = (i & 31) << 1;
+
+            lightData.lastSaveHeightMapInfo[idx] |= (long) flags << bit;
+        }
+        lightData.neighborLightChecksSky = in.readLong();
+        lightData.neighborLightChecksBlock = in.readLong();
     }
 
     @Override

@@ -9,7 +9,6 @@ import java.util.Arrays;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
@@ -323,23 +322,6 @@ public class LightingHooks {
         }
 
         scheduleRelightChecksForArea(world, lightType, xMin, yMin, zMin, xMax, yMax, zMax);
-    }
-
-    public static final String neighborLightChecksSkyKey = "NeighborLightChecksSky";
-    public static final String neighborLightChecksBlockKey = "NeighborLightChecksBlock";
-
-    public static void writeNeighborLightChecksToNBT(final ICube cube, final NBTTagCompound nbt) {
-        LightingManager.CubeLightData cubeLightUpdateInfo = (LightingManager.CubeLightData) ((Cube) cube)
-            .getCubeLightData();
-        nbt.setLong(neighborLightChecksSkyKey, cubeLightUpdateInfo.neighborLightChecksSky);
-        nbt.setLong(neighborLightChecksBlockKey, cubeLightUpdateInfo.neighborLightChecksBlock);
-    }
-
-    public static void readNeighborLightChecksFromNBT(final ICube cube, final NBTTagCompound nbt) {
-        LightingManager.CubeLightData cubeLightUpdateInfo = (LightingManager.CubeLightData) ((Cube) cube)
-            .getCubeLightData();
-        cubeLightUpdateInfo.neighborLightChecksSky = nbt.getLong(neighborLightChecksSkyKey);
-        cubeLightUpdateInfo.neighborLightChecksBlock = nbt.getLong(neighborLightChecksBlockKey);
     }
 
     public static void initSkylightForSection(final World world, final Chunk chunk,

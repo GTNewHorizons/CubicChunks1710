@@ -35,7 +35,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.NextTickListEntry;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.event.world.ChunkDataEvent;
 
 import org.apache.logging.log4j.Level;
@@ -44,7 +43,6 @@ import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent.DataSave;
-import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Coords;
@@ -88,11 +86,7 @@ class IONbtWriter {
         writeTileEntities(cube, cubeNbt);
         writeScheduledTicks(cube, cubeNbt);
 
-        NBTTagCompound cubicChunksTag = new NBTTagCompound();
-        cubeNbt.setTag("CubicChunks", cubicChunksTag);
-        writeBaseCube(cube, cubicChunksTag);
-        writeLightingInfo(cube, cubicChunksTag);
-        writeBiomes(cube, cubicChunksTag);
+        cubeNbt.setByteArray("CubicChunks", writeState(cube));
 
         EVENT_BUS.post(new DataSave(cube.getWorld(), cube, cubeNbt));
 
@@ -120,12 +114,23 @@ class IONbtWriter {
                 .getData());
     }
 
-    private static void writeBaseCube(Cube cube, NBTTagCompound cubeNbt) {
-        // save the worldgen stage and the target stage
-        cubeNbt.setShort("population", cube.getPopulationStatus());
+    private static byte[] writeState(Cube cube) {
+        ByteBuf buffer = PooledByteBufAllocator.DEFAULT.buffer();
+        try {
+            CCPacketBuffer out = new CCPacketBuffer(buffer);
+            out.writeShort(cube.getPopulationStatus());
+            out.writeBoolean(cube.isInitialLightingDone());
+            out.writeBoolean(cube.isInHeightMap());
+            ((ICubicWorldInternal) cube.getWorld()).getLightingManager()
+                .writeLightData(cube, out);
+            cube.writeBiomeArray(out);
 
-        cubeNbt.setBoolean("initLightDone", cube.isInitialLightingDone());
-        cubeNbt.setBoolean("isInHeightMap", cube.isInHeightMap());
+            byte[] state = new byte[buffer.writerIndex()];
+            buffer.readBytes(state);
+            return state;
+        } finally {
+            buffer.release();
+        }
     }
 
     private static void writeEntities(Cube cube, NBTTagCompound cubeNbt) {// entities
@@ -209,49 +214,6 @@ class IONbtWriter {
             nbtScheduledTick.setInteger("t", (int) (scheduledTick.scheduledTime - time));
             nbtScheduledTick.setInteger("p", scheduledTick.priority);
             nbtTicks.appendTag(nbtScheduledTick);
-        }
-    }
-
-    private static void writeLightingInfo(Cube cube, NBTTagCompound cubeNbt) {
-        ILightingManager lightingManager = ((ICubicWorldInternal) cube.getWorld()).getLightingManager();
-        cubeNbt.setString("LightingInfoType", lightingManager.getId());
-        NBTTagCompound lightingInfo = new NBTTagCompound();
-        cubeNbt.setTag("LightingInfo", lightingInfo);
-        lightingManager.writeToNbt(cube, lightingInfo);
-        clipLastHeightMap(cube.getY(), lightingInfo);
-    }
-
-    /**
-     * On load, each saved height (top block Y + 1) is only compared with this cube: below it (up to its bottom Y),
-     * inside it, or above it (from its bottom Y + 17). Clamping to that range gives the same lighting result and makes
-     * the saved data of empty cubes identical, so they compress and share compact templates. Always a new array: the
-     * stored one can be the column's live height map.
-     */
-    static void clipLastHeightMap(int cubeY, NBTTagCompound lightingInfo) {
-        if (!lightingInfo.hasKey("LastHeightMap", Constants.NBT.TAG_INT_ARRAY)) {
-            return;
-        }
-        int[] heights = lightingInfo.getIntArray("LastHeightMap");
-        int below = Coords.cubeToMinBlock(cubeY);
-        long above = (long) below + Cube.SIZE + 1;
-        int[] clipped = new int[heights.length];
-        for (int i = 0; i < heights.length; i++) {
-            clipped[i] = (int) Math.max(below, Math.min(above, heights[i]));
-        }
-        lightingInfo.setIntArray("LastHeightMap", clipped);
-    }
-
-    private static void writeBiomes(Cube cube, NBTTagCompound nbt) {
-        ByteBuf buffer = PooledByteBufAllocator.DEFAULT.buffer();
-        try {
-            cube.writeBiomeArray(new CCPacketBuffer(buffer));
-
-            byte[] data = new byte[buffer.writerIndex()];
-            buffer.readBytes(data);
-
-            nbt.setByteArray("Biomes", data);
-        } finally {
-            buffer.release();
         }
     }
 

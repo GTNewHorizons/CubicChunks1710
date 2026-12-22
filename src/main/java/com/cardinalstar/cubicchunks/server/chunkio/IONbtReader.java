@@ -23,7 +23,6 @@ package com.cardinalstar.cubicchunks.server.chunkio;
 import static net.minecraftforge.common.MinecraftForge.EVENT_BUS;
 
 import java.io.IOException;
-import java.util.Arrays;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -46,7 +45,6 @@ import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent.DataLoad;
-import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Coords;
@@ -130,10 +128,9 @@ public class IONbtReader {
     }
 
     static CubeInitLevel getCubeInitLevel(NBTTagCompound nbt) {
-        NBTTagCompound cubicChunksTag = nbt.getCompoundTag("CubicChunks");
-
-        short population = cubicChunksTag.getShort("population");
-        boolean initLightDone = cubicChunksTag.getBoolean("initLightDone");
+        ByteBuf state = Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"));
+        short population = state.readShort();
+        boolean initLightDone = state.readBoolean();
 
         if (population != Cube.POP_ALL) return CubeInitLevel.Generated;
 
@@ -156,17 +153,11 @@ public class IONbtReader {
         }
 
         World world = column.worldObj;
-        NBTTagCompound cubicChunksTag = nbt.getCompoundTag("CubicChunks");
 
         // build the cube
         final Cube cube = new Cube(column, cubeY);
 
-        // set the worldgen stage
-        cube.setPopulationStatus(cubicChunksTag.getShort("population"));
-
-        // this status will get unset again in readLightingInfo() if the lighting engine is changed (LightingInfoType).
-        cube.setInitialLightingDone(cubicChunksTag.getBoolean("initLightDone"));
-        cube.setInHeightMap(cubicChunksTag.getBoolean("isInHeightMap"));
+        readState(cube, new CCPacketBuffer(Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"))));
 
         // Block loading has to be done before TE loading, otherwise the TEs get deleted
         if (nbt.hasKey("Palettized", NBT.TAG_BYTE_ARRAY)) {
@@ -182,11 +173,9 @@ public class IONbtReader {
             cube.setStorageFromSave(ebs);
         }
 
-        readBiomes(cube, cubicChunksTag);
         readEntities(nbt, world, cube);
         readTileEntities(nbt, world, cube);
         readScheduledBlockTicks(nbt, world);
-        readLightingInfo(cube, cubicChunksTag, world);
 
         cube.getColumn()
             .preCacheCube(cube);
@@ -194,6 +183,15 @@ public class IONbtReader {
         EVENT_BUS.post(new DataLoad(world, cube, nbt));
 
         return cube;
+    }
+
+    private static void readState(Cube cube, CCPacketBuffer in) {
+        cube.setPopulationStatus(in.readShort());
+        cube.setInitialLightingDone(in.readBoolean());
+        cube.setInHeightMap(in.readBoolean());
+        ((ICubicWorldInternal) cube.getWorld()).getLightingManager()
+            .readLightData(cube, in);
+        cube.readBiomeArray(in);
     }
 
     private static void readEntities(NBTTagCompound cubeNbt, World world, Cube cube) {// entities
@@ -303,35 +301,6 @@ public class IONbtReader {
                 block,
                 nbtScheduledTick.getInteger("t"),
                 nbtScheduledTick.getInteger("p"));
-        }
-    }
-
-    private static void readLightingInfo(Cube cube, NBTTagCompound nbt, World world) {
-        ILightingManager lightingManager = ((ICubicWorldInternal) cube.getWorld()).getLightingManager();
-        String id = lightingManager.getId();
-        String savedId = nbt.getString("LightingInfoType");
-        if (!id.equals(savedId)) {
-            cube.setInitialLightingDone(false);
-            ExtendedBlockStorage storage = cube.getStorage();
-            if (storage != null) {
-                // noinspection ConstantConditions
-                if (storage.getSkylightArray() != null) {
-                    Arrays.fill(storage.getSkylightArray().data, (byte) 0);
-                }
-                Arrays.fill(storage.getBlocklightArray().data, (byte) 0);
-            }
-            lightingManager.readFromNbt(cube, new NBTTagCompound());
-            return;
-        }
-        NBTTagCompound lightingInfo = nbt.getCompoundTag("LightingInfo");
-        lightingManager.readFromNbt(cube, lightingInfo);
-    }
-
-    private static void readBiomes(Cube cube, NBTTagCompound nbt) {// biomes
-        if (nbt.hasKey("Biomes")) {
-            ByteBuf data = Unpooled.wrappedBuffer(nbt.getByteArray("Biomes"));
-
-            cube.readBiomeArray(new CCPacketBuffer(data));
         }
     }
 }
