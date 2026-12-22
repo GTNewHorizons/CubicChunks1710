@@ -115,11 +115,16 @@ public class LightingManager implements ILightingManager {
 
     @Override
     public void writeLightData(ICube cube, CCPacketBuffer out) {
-        int minY = Coords.cubeToMinBlock(cube.getY());
-        for (int height : currentHeights(cube.getColumn())) {
+        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
+        writeLightData(cube.getY(), currentHeights(cube.getColumn()), lightData, out);
+    }
+
+    /** @param heights the top block Y + 1 of each block column {@code z << 4 | x} */
+    public static void writeLightData(int cubeY, int[] heights, CubeLightData lightData, CCPacketBuffer out) {
+        int minY = Coords.cubeToMinBlock(cubeY);
+        for (int height : heights) {
             out.writeByte(MathHelper.clamp_int(height, minY, minY + Cube.SIZE + 1) - minY);
         }
-        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
         out.writeLong(lightData.neighborLightChecksSky);
         out.writeLong(lightData.neighborLightChecksBlock);
     }

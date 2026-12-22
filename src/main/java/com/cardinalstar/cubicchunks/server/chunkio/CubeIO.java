@@ -38,6 +38,8 @@ public class CubeIO implements ICubeIO {
     private static final int SAVE_TRIM_CHECKS = 100;
     // a save that could not be written is logged at most this often, the ones in between are counted
     private static final long SAVE_FAILURE_LOG_MILLIS = 60_000;
+    // how many columns or cubes of a failed write are kept in memory for the next write
+    private static final int MAX_FAILED_SAVES = 16_384;
 
     private final File dimensionFolder;
     private final IPreloadFailureDelegate preloadFailures;
@@ -47,6 +49,10 @@ public class CubeIO implements ICubeIO {
 
     private final IOCache<ChunkCoordIntPair> columnCache;
     private final IOCache<CubePos> cubeCache;
+
+    // the saves of a failed write, which the next write includes. Only the save executor uses them
+    private final Map<ChunkCoordIntPair, NBTTagCompound> failedColumns = new Object2ObjectOpenHashMap<>();
+    private final Map<CubePos, NBTTagCompound> failedCubes = new Object2ObjectOpenHashMap<>();
 
     /**
      * {@link System#nanoTime()} in milliseconds before which failed saves are only counted, and their count. Server
@@ -66,6 +72,11 @@ public class CubeIO implements ICubeIO {
 
     private enum Sync implements Savable {
         INSTANCE
+    }
+
+    private interface SaveWriter<K> {
+
+        void write(Map<K, NBTTagCompound> saves) throws IOException;
     }
 
     public CubeIO(WorldServer world, IPreloadFailureDelegate preloadFailures) {
@@ -113,43 +124,46 @@ public class CubeIO implements ICubeIO {
 
             @Override
             public void execute(List<ITaskFuture<Savable, Void>> tasks) {
-                IOException ex = null;
+                Map<ChunkCoordIntPair, NBTTagCompound> columns = new Object2ObjectOpenHashMap<>(failedColumns);
+                Map<CubePos, NBTTagCompound> cubes = new Object2ObjectOpenHashMap<>(failedCubes);
+                failedColumns.clear();
+                failedCubes.clear();
+                boolean sync = false;
 
-                try {
-                    Map<ChunkCoordIntPair, NBTTagCompound> columns = new Object2ObjectOpenHashMap<>();
-                    Map<ChunkPosition, NBTTagCompound> cubes = new Object2ObjectOpenHashMap<>();
-                    boolean sync = false;
+                for (ITaskFuture<Savable, Void> task : tasks) {
+                    Savable savable = task.getTask();
 
-                    for (ITaskFuture<Savable, Void> task : tasks) {
-                        Savable savable = task.getTask();
-
-                        if (savable instanceof SaveColumn column) {
-                            columns.put(column.pos, column.tag);
-                        }
-
-                        if (savable instanceof SaveCube cube) {
-                            cubes.put(toSection(cube.pos), cube.tag);
-                        }
-
-                        if (savable == Sync.INSTANCE) {
-                            sync = true;
-                        }
+                    if (savable instanceof SaveColumn column) {
+                        columns.put(column.pos, column.tag);
                     }
 
-                    if (!columns.isEmpty()) PalettizedChunks.writeColumns(dimensionFolder, columns);
-                    if (!cubes.isEmpty()) PalettizedChunks.writeSections(dimensionFolder, cubes);
-                    if (sync) PalettizedChunks.flush(dimensionFolder);
-                } catch (IOException e) {
-                    CubicChunks.LOGGER.error("Could not save columns or cubes", e);
-                    ex = e;
-                } finally {
-                    // also after a failure: the data stays readable from the cache until it is evicted. Settles every
-                    // queued save; one replaced by a newer save in this batch is ignored by the cache.
-                    long now = System.currentTimeMillis();
-                    for (ITaskFuture<Savable, Void> task : tasks) {
-                        Savable savable = task.getTask();
-                        if (savable instanceof SaveColumn column) settle(columnCache, column.pos, column.tag, now);
-                        if (savable instanceof SaveCube cube) settle(cubeCache, cube.pos, cube.tag, now);
+                    if (savable instanceof SaveCube cube) {
+                        cubes.put(cube.pos, cube.tag);
+                    }
+
+                    if (savable == Sync.INSTANCE) {
+                        sync = true;
+                    }
+                }
+
+                Exception ex = write(
+                    columns,
+                    failedColumns,
+                    columnCache,
+                    saves -> PalettizedChunks.writeColumns(dimensionFolder, saves));
+                Exception cubeFailure = write(cubes, failedCubes, cubeCache, saves -> {
+                    Map<ChunkPosition, NBTTagCompound> sections = new Object2ObjectOpenHashMap<>();
+                    saves.forEach((pos, tag) -> sections.put(toSection(pos), tag));
+                    PalettizedChunks.writeSections(dimensionFolder, sections);
+                });
+                if (ex == null) ex = cubeFailure;
+
+                if (sync) {
+                    try {
+                        PalettizedChunks.flush(dimensionFolder);
+                    } catch (IOException e) {
+                        CubicChunks.LOGGER.error("Could not force columns and cubes to disk", e);
+                        if (ex == null) ex = e;
                     }
                 }
 
@@ -175,7 +189,33 @@ public class CubeIO implements ICubeIO {
         };
     }
 
-    /// Ends a pending save. Must not throw: a save left pending would make flush() and close() wait forever.
+    /// Writes the saves, ends them in the cache, and returns the failure if there was one
+    private static <K> Exception write(Map<K, NBTTagCompound> saves, Map<K, NBTTagCompound> failed, IOCache<K> cache,
+        SaveWriter<K> writer) {
+        if (saves.isEmpty()) return null;
+
+        boolean isRetried = false;
+        try {
+            writer.write(saves);
+            return null;
+        } catch (IOException | RuntimeException e) {
+            isRetried = e instanceof IOException && saves.size() <= MAX_FAILED_SAVES;
+            CubicChunks.LOGGER.error(
+                "Could not write all of {} saves ({})",
+                saves.size(),
+                isRetried ? "will be tried again" : "will not be tried again",
+                e);
+            if (isRetried) failed.putAll(saves);
+            return e;
+        } finally {
+            if (!isRetried) {
+                long now = System.currentTimeMillis();
+                saves.forEach((pos, tag) -> settle(cache, pos, tag, now));
+            }
+        }
+    }
+
+    /// Ends a pending save. Must not throw: a save left pending never leaves the cache.
     private static <K> void settle(IOCache<K> cache, K pos, NBTTagCompound tag, long now) {
         try {
             cache.written(pos, tag, now);
@@ -355,15 +395,6 @@ public class CubeIO implements ICubeIO {
         unloggedSaveFailures = 0;
     }
 
-    /// Waits until every queued save has been handed to storage and its write has finished.
-    private void awaitWrites() {
-        TaskPool.flush();
-
-        while (columnCache.pendingCount() > 0 || cubeCache.pendingCount() > 0) {
-            Thread.yield();
-        }
-    }
-
     @Override
     public void sync() {
         TaskPool.submit(saveExecutor, Sync.INSTANCE);
@@ -372,12 +403,19 @@ public class CubeIO implements ICubeIO {
     // only used by "/save-all flush" command
     @Override
     public void flush() throws IOException {
-        awaitWrites();
+        TaskPool.flush();
     }
 
     @Override
     public void close() throws IOException {
-        awaitWrites();
+        TaskPool.flush();
+        // a sync also writes the saves of a failed write
+        sync();
+        TaskPool.flush();
+        int lost = failedColumns.size() + failedCubes.size();
+        if (lost > 0) {
+            CubicChunks.LOGGER.error("Closed {} with up to {} saves that could not be written", dimensionFolder, lost);
+        }
     }
 
     @Override

@@ -78,7 +78,6 @@ final class IOCache<K> {
     private final long saveFenceMillis;
     private long keptBytes;
     private long saveSequence;
-    private int pending;
 
     IOCache(long budgetBytes, long preloadExpiryMillis, long saveFenceMillis) {
         this.budgetBytes = budgetBytes;
@@ -89,12 +88,10 @@ final class IOCache<K> {
     private void put(K pos, Entry entry) {
         Entry old = entries.putAndMoveToLast(pos, entry);
         if (old != null) remove(old);
-        if (entry.state == State.PENDING) pending++;
         keptBytes += entry.size();
     }
 
     private void remove(Entry old) {
-        if (old.state == State.PENDING) pending--;
         keptBytes -= old.size();
     }
 
@@ -221,10 +218,6 @@ final class IOCache<K> {
             CubicChunks.LOGGER.error("Could not unpack cached data for {}, reading it from storage", pos, e);
             return null;
         }
-    }
-
-    synchronized int pendingCount() {
-        return pending;
     }
 
     synchronized long keptBytes() {

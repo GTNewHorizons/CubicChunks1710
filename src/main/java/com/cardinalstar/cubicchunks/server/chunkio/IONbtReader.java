@@ -68,7 +68,7 @@ public class IONbtReader {
             return null;
         }
 
-        DataRegistryImpl.readChunkFromNBT(column, nbt);
+        DataRegistryImpl.readChunkFromNBT(column, level);
 
         readOpacityIndex(level, column);
         readPrecipitationIndex(level, column);
@@ -128,6 +128,8 @@ public class IONbtReader {
     }
 
     static CubeInitLevel getCubeInitLevel(NBTTagCompound nbt) {
+        if (!hasState(nbt)) return CubeInitLevel.Populated;
+
         ByteBuf state = Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"));
         short population = state.readShort();
         boolean initLightDone = state.readBoolean();
@@ -157,7 +159,13 @@ public class IONbtReader {
         // build the cube
         final Cube cube = new Cube(column, cubeY);
 
-        readState(cube, new CCPacketBuffer(Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"))));
+        if (hasState(nbt)) {
+            readState(cube, new CCPacketBuffer(Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"))));
+        } else {
+            // the cube is lit again and added to the height maps. Population would change its blocks
+            CubicChunks.LOGGER.error("Cube {},{},{} was saved without its state", cubeX, cubeY, cubeZ);
+            cube.setPopulationStatus(Cube.POP_ALL);
+        }
 
         // Block loading has to be done before TE loading, otherwise the TEs get deleted
         if (nbt.hasKey("Palettized", NBT.TAG_BYTE_ARRAY)) {
@@ -183,6 +191,10 @@ public class IONbtReader {
         EVENT_BUS.post(new DataLoad(world, cube, nbt));
 
         return cube;
+    }
+
+    private static boolean hasState(NBTTagCompound nbt) {
+        return nbt.hasKey("CubicChunks", NBT.TAG_BYTE_ARRAY);
     }
 
     private static void readState(Cube cube, CCPacketBuffer in) {

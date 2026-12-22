@@ -23,6 +23,7 @@ package com.cardinalstar.cubicchunks.server.chunkio;
 import static net.minecraftforge.common.MinecraftForge.EVENT_BUS;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -43,6 +44,7 @@ import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent.DataSave;
+import com.cardinalstar.cubicchunks.lighting.LightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Coords;
@@ -54,6 +56,7 @@ import com.falsepattern.chunk.internal.DataRegistryImpl;
 import cpw.mods.fml.common.FMLLog;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 
 @ParametersAreNonnullByDefault
@@ -69,7 +72,7 @@ class IONbtWriter {
         writeOpacityIndex(column, level);
         writePrecipitationIndex(column, level);
 
-        DataRegistryImpl.writeChunkToNBT(column, columnNbt);
+        DataRegistryImpl.writeChunkToNBT(column, level);
 
         EVENT_BUS.post(new ChunkDataEvent.Save(column, columnNbt));
 
@@ -93,13 +96,17 @@ class IONbtWriter {
         return cubeNbt;
     }
 
-    private static void writeBaseColumn(Chunk column, NBTTagCompound nbt) {// coords
-        nbt.setInteger("x", column.xPosition);
-        nbt.setInteger("z", column.zPosition);
+    private static void writeBaseColumn(Chunk column, NBTTagCompound nbt) {
+        writeColumnPosition(column.xPosition, column.zPosition, nbt);
 
         // column properties
-        nbt.setByte("v", (byte) 1);
         nbt.setLong("InhabitedTime", column.inhabitedTime);
+    }
+
+    static void writeColumnPosition(int columnX, int columnZ, NBTTagCompound nbt) {
+        nbt.setInteger("x", columnX);
+        nbt.setInteger("z", columnZ);
+        nbt.setByte("v", (byte) 1);
     }
 
     private static void writeOpacityIndex(Chunk column, NBTTagCompound nbt) {// light index
@@ -131,6 +138,22 @@ class IONbtWriter {
         } finally {
             buffer.release();
         }
+    }
+
+    /**
+     * Returns the bytes of {@link #writeState} for a cube of an Anvil chunk.
+     *
+     * @param heights the top block Y + 1 of each block column {@code z << 4 | x}
+     */
+    static byte[] writeAnvilState(int cubeY, boolean populated, boolean lit, int[] heights) {
+        ByteBuf buffer = Unpooled.buffer();
+        CCPacketBuffer out = new CCPacketBuffer(buffer);
+        out.writeShort(populated ? Cube.POP_ALL : 0);
+        out.writeBoolean(lit);
+        out.writeBoolean(true); // in the height map
+        LightingManager.writeLightData(cubeY, heights, new LightingManager.CubeLightData(), out);
+        out.writeBoolean(false); // no 3D biomes
+        return Arrays.copyOf(buffer.array(), buffer.writerIndex());
     }
 
     private static void writeEntities(Cube cube, NBTTagCompound cubeNbt) {// entities

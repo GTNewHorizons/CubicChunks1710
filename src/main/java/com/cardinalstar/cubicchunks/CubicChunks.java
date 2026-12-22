@@ -30,12 +30,14 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.armisael.palettized.api.PalettizedChunks;
 import com.cardinalstar.cubicchunks.api.worldtype.VanillaCubicWorldType;
 import com.cardinalstar.cubicchunks.async.TaskPool;
 import com.cardinalstar.cubicchunks.event.handlers.ClientEventHandler;
 import com.cardinalstar.cubicchunks.event.handlers.CommonEventHandler;
 import com.cardinalstar.cubicchunks.network.NetworkChannel;
 import com.cardinalstar.cubicchunks.server.ICubicChunksServer;
+import com.cardinalstar.cubicchunks.server.chunkio.AnvilChunkConverter;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
 import com.cardinalstar.cubicchunks.util.SideUtils;
 import com.cardinalstar.cubicchunks.world.worldgen.WorldGenerators;
@@ -133,6 +135,7 @@ public class CubicChunks {
                 .register(clientEventHandler);
         });
         NetworkChannel.init();
+        PalettizedChunks.registerConverter(new AnvilChunkConverter());
     }
 
     @Mod.EventHandler
