@@ -41,6 +41,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.common.MinecraftForge;
@@ -71,6 +72,7 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
+import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
 import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.column.ColumnTileEntityMap;
 import com.cardinalstar.cubicchunks.world.column.CubeMap;
@@ -355,12 +357,33 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
     private boolean setOpacity(int localX, int blockY, int localZ, Block block) {
         boolean occluded = block.getLightOpacity() > 0;
 
+        int oldTop = opacityIndex.getTopBlockY(localX, localZ);
+
+        boolean changed;
         if (opacityIndex instanceof HeightMap3D heightMap) {
-            return heightMap.setOccluded(localX, blockY, localZ, occluded);
+            changed = heightMap.setOccluded(localX, blockY, localZ, occluded);
+        } else {
+            opacityIndex.onOpacityChange(localX, blockY, localZ, occluded);
+            changed = true;
         }
 
-        opacityIndex.onOpacityChange(localX, blockY, localZ, occluded);
-        return true;
+        int newTop = opacityIndex.getTopBlockY(localX, localZ);
+
+        if (oldTop != newTop) {
+            getWorldObj().getLightingManager()
+                .onHeightUpdate(localX + 16 * this.xPosition, localZ + 16 * this.zPosition, oldTop, newTop);
+        }
+
+        return changed;
+    }
+
+    /** Sends a block column's height maps to the clients watching this column. */
+    @Unique
+    private void syncHeights(int localX, int localZ) {
+        if (worldObj instanceof WorldServer server
+            && server.getPlayerManager() instanceof CubicPlayerManager playerManager) {
+            playerManager.heightUpdated(localX + 16 * this.xPosition, localZ + 16 * this.zPosition);
+        }
     }
 
     @Unique
@@ -495,8 +518,7 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         boolean rainChanged = getPrecipitationIndex().onBlockChange(blockToLocal(x), y, blockToLocal(z), block);
         // clients without this cube only learn about either map from the server
         if (heightMapChanged || rainChanged) {
-            getWorldObj().getLightingManager()
-                .onHeightUpdate(x + 16 * this.xPosition, y, z + 16 * this.zPosition);
+            syncHeights(blockToLocal(x), blockToLocal(z));
         }
     }
 
@@ -550,8 +572,7 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         Block block = cube.getBlock(x, y, z);
 
         if (setOpacity(blockToLocal(x), y, blockToLocal(z), block)) {
-            getWorldObj().getLightingManager()
-                .onHeightUpdate(x + 16 * this.xPosition, y, z + 16 * this.zPosition);
+            syncHeights(blockToLocal(x), blockToLocal(z));
         }
     }
 

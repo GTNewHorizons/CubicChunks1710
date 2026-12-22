@@ -1,5 +1,7 @@
 package com.cardinalstar.cubicchunks.util;
 
+import org.jetbrains.annotations.UnknownNullability;
+
 public final class Array2D<T> {
 
     private final int spanx;
@@ -26,6 +28,7 @@ public final class Array2D<T> {
         data[relx + (rely * spanx)] = value;
     }
 
+    @UnknownNullability
     public T get(final int x, final int y) {
         final int relx = x - offsetx;
         final int rely = y - offsety;

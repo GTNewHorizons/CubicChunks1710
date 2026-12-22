@@ -8,8 +8,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-import javax.annotation.Nonnull;
-
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.WorldServer;
@@ -36,16 +34,16 @@ import com.cardinalstar.cubicchunks.util.CubePos;
 import com.cardinalstar.cubicchunks.util.XZAddressable;
 import com.cardinalstar.cubicchunks.world.CubicChunksSavedData;
 import com.cardinalstar.cubicchunks.world.api.ICubeProviderServer.Requirement;
-import com.cardinalstar.cubicchunks.world.column.EmptyColumn;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.BlankCube;
 import com.cardinalstar.cubicchunks.world.cube.BoundaryCube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
-
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import lombok.Setter;
+import lombok.extern.log4j.Log4j2;
 
+@Log4j2
 public class CubeLoaderServer implements ICubeLoader {
 
     private static final MetaKey<CubeInfo> CUBE_INFO = new MetaKey<>() {};
@@ -74,11 +72,6 @@ public class CubeLoaderServer implements ICubeLoader {
     private final int maxCube;
     private final int minCube;
 
-    @Nonnull
-    private final EmptyColumn emptyColumn;
-    @Nonnull
-    private final BlankCube emptyCube;
-
     public CubeLoaderServer(WorldServer world, ICubicStorage storage, IWorldGenerator generator,
         CubeLoaderCallback callback) {
         this.world = world;
@@ -93,9 +86,6 @@ public class CubeLoaderServer implements ICubeLoader {
 
         this.minCube = data.minHeight >> 4;
         this.maxCube = (data.maxHeight - 1) >> 4;
-
-        this.emptyColumn = new EmptyColumn(world, 0, 0);
-        this.emptyCube = new BlankCube(emptyColumn);
     }
 
     @Override
@@ -113,6 +103,8 @@ public class CubeLoaderServer implements ICubeLoader {
         if (--pauseLoadCalls == 0) {
             for (Chunk column : pendingColumnLoads) {
                 callback.onColumnLoaded(column);
+                ((ICubicWorldInternal) world).getLightingManager()
+                    .onColumnLoaded(column);
             }
 
             pendingColumnLoads.clear();
@@ -505,6 +497,8 @@ public class CubeLoaderServer implements ICubeLoader {
             pendingColumnLoads.add(column);
         } else {
             callback.onColumnLoaded(column);
+            ((ICubicWorldInternal) world).getLightingManager()
+                .onColumnLoaded(column);
         }
     }
 
@@ -701,6 +695,8 @@ public class CubeLoaderServer implements ICubeLoader {
                 cubeIO.saveColumn(pos, column, true);
             } finally {
                 callback.onColumnUnloaded(column);
+                ((ICubicWorldInternal) world).getLightingManager()
+                    .onColumnUnloaded(column);
             }
         }
     }
@@ -837,6 +833,9 @@ public class CubeLoaderServer implements ICubeLoader {
             return cube == null ? CubeInitLevel.None : cube.getInitLevel();
         }
 
+        private static long lastMessage = System.nanoTime();
+        private static long lightAcc = 0, cubeCount = 0;
+
         private boolean generate(CubeInitLevel requestedInitLevel) {
             // The cube is already at the required init level, so we don't need to do any more work on it.
             if (isInitedTo(requestedInitLevel)) return true;
@@ -902,9 +901,21 @@ public class CubeLoaderServer implements ICubeLoader {
 
             // Do the initial lighting
             if (!cube.isInitialLightingDone()) {
+                long start = System.nanoTime();
+
                 ((ICubicWorldInternal) world).getLightingManager()
                     .doFirstLight(cube);
                 cube.setInitialLightingDone(true);
+
+                long end = System.nanoTime();
+
+                lightAcc += end - start;
+                cubeCount++;
+
+                if ((end - lastMessage) > 10e9) {
+                    log.info("Lighting took {}ms per cube", (lightAcc / cubeCount) / 1e6);
+                    lastMessage = end;
+                }
             }
 
             return cube.getInitLevel() == CubeInitLevel.Lit;

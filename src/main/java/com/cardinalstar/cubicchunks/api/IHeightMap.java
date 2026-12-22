@@ -58,4 +58,15 @@ public interface IHeightMap {
      *         exist
      */
     int getTopBlockY(int localX, int localZ);
+
+    /**
+     * Returns the y-coordinate of the highest non-transparent block in the specified block-column.
+     *
+     * @param localX local block x-coordinate (0..15)
+     * @param localZ local block zPosition-coordinate (0..15)
+     *
+     * @return Y position of the top non-transparent block, or very low (far below the min world height) if one doesn't
+     *         exist
+     */
+    int getTopBlockY(int localX, int globalY, int localZ);
 }

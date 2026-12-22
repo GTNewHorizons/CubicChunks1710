@@ -14,13 +14,12 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.lighting.LightingManager;
+import com.cardinalstar.cubicchunks.lighting.LightingManager.CubeLightData;
 import com.cardinalstar.cubicchunks.util.DirectionUtils;
-import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.cube.ICubeProvider;
 import com.gtnewhorizon.gtnhlib.client.renderer.cel.model.quad.properties.ModelQuadFacing.Axis;
@@ -328,32 +327,15 @@ public class LightingHooks {
     public static final String neighborLightChecksSkyKey = "NeighborLightChecksSky";
     public static final String neighborLightChecksBlockKey = "NeighborLightChecksBlock";
 
-    public static void writeNeighborLightChecksToNBT(final ICube cube, final NBTTagCompound nbt) {
-        LightingManager.CubeLightData cubeLightUpdateInfo = (LightingManager.CubeLightData) ((Cube) cube)
-            .getCubeLightData();
+    public static void writeNeighborLightChecksToNBT(final Cube cube, final NBTTagCompound nbt) {
+        CubeLightData cubeLightUpdateInfo = (CubeLightData) cube.getCubeLightData();
         nbt.setLong(neighborLightChecksSkyKey, cubeLightUpdateInfo.neighborLightChecksSky);
         nbt.setLong(neighborLightChecksBlockKey, cubeLightUpdateInfo.neighborLightChecksBlock);
     }
 
-    public static void readNeighborLightChecksFromNBT(final ICube cube, final NBTTagCompound nbt) {
-        LightingManager.CubeLightData cubeLightUpdateInfo = (LightingManager.CubeLightData) ((Cube) cube)
-            .getCubeLightData();
+    public static void readNeighborLightChecksFromNBT(final Cube cube, final NBTTagCompound nbt) {
+        CubeLightData cubeLightUpdateInfo = (CubeLightData) cube.getCubeLightData();
         cubeLightUpdateInfo.neighborLightChecksSky = nbt.getLong(neighborLightChecksSkyKey);
         cubeLightUpdateInfo.neighborLightChecksBlock = nbt.getLong(neighborLightChecksBlockKey);
-    }
-
-    public static void initSkylightForSection(final World world, final Chunk chunk,
-        final ExtendedBlockStorage section) {
-        if (!world.provider.hasNoSky) {
-            for (int x = 0; x < 16; ++x) {
-                for (int z = 0; z < 16; ++z) {
-                    if (((IColumnInternal) chunk).getTopYWithStaging(x, z) < section.getYLocation()) {
-                        for (int y = 0; y < 16; ++y) {
-                            section.setExtSkylightValue(x, y, z, EnumSkyBlock.Sky.defaultLightValue);
-                        }
-                    }
-                }
-            }
-        }
     }
 }

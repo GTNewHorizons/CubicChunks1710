@@ -25,14 +25,14 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import com.cardinalstar.cubicchunks.api.ICube;
+import com.cardinalstar.cubicchunks.server.chunkio.CubeLoaderCallback;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 
 @ParametersAreNonnullByDefault
 // TODO: make this a real API
-public interface ILightingManager {
+public interface ILightingManager extends CubeLoaderCallback {
 
     default void doOnBlockSetLightUpdates(Chunk column, int localX, int y1, int y2, int localZ) {
         updateLightBetween(column, localX, y1, y2, localZ);
@@ -44,21 +44,13 @@ public interface ILightingManager {
         processUpdates();
     }
 
-    void onCubeLoad(ICube cube);
-
-    default void onCubeUnload(ICube cube) {
-        processUpdatesOnAccess();
-    }
-
     default void onGetLight(EnumSkyBlock type, int x, int y, int z) {
-        processUpdatesOnAccess();
+        flushUpdates(x >> 4, y >> 4, z >> 4);
     }
 
     default void onGetLightSubtracted(int x, int y, int z) {
-        processUpdatesOnAccess();
+        flushUpdates(x >> 4, y >> 4, z >> 4);
     }
-
-    void onCreateCubeStorage(ICube cube, ExtendedBlockStorage storage);
 
     default void onTick() {
         processUpdates();
@@ -68,19 +60,17 @@ public interface ILightingManager {
 
     void processUpdates();
 
-    void processUpdatesOnAccess();
+    void flushUpdates(int cX, int cY, int cZ);
 
     String getId();
 
-    void writeToNbt(ICube cube, NBTTagCompound lightingInfo);
+    void writeToNbt(Cube cube, NBTTagCompound lightingInfo);
 
-    void readFromNbt(ICube cube, NBTTagCompound lightingInfo);
+    void readFromNbt(Cube cube, NBTTagCompound lightingInfo);
 
     Cube.ICubeLightTrackingInfo createLightData(ICube cube);
 
-    boolean hasPendingLightUpdates(ICube cube);
+    void onHeightUpdate(int globalX, int globalZ, int globalOldY, int globalNewY);
 
-    void onHeightUpdate(int x, int y, int z);
-
-    void doFirstLight(ICube cube);
+    void doFirstLight(Cube cube);
 }
