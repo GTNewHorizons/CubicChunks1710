@@ -245,6 +245,10 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Allowing bats to fly and hang below y = 0.").addCommonMixins("common.MixinEntityBat")
             .setPhase(Phase.EARLY)
             .setApplyIf(() -> true)),
+    MIXIN_WORLD_GEN_MINABLE(
+        new MixinBuilder("Disable block updates for blocks placed by WorldGenMinable").addCommonMixins("common.worldgen.MixinWorldGenMinable")
+            .setPhase(Phase.EARLY)
+            .setApplyIf(() -> true)),
 
     // SERVER
     MIXIN_INTEGRATED_SERVER_ACCESSOR(

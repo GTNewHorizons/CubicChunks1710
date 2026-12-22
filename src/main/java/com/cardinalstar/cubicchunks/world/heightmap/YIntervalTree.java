@@ -190,44 +190,59 @@ public final class YIntervalTree {
         }
         if (current == bits) return false;
 
-        // Runs [first, end) overlap the range; the first may start below it and the last may end above it. Build
-        // their replacement together with the runs just outside the range, which it joins when they touch, then copy
-        // the untouched runs around it into an exact-length array.
+        // Runs [first, end) overlap the range and are replaced by the runs of bits. The first may start below the range
+        // and the last may end above it: their parts outside it survive, as a piece of their own or joined to the
+        // lowest or highest new run. A run ending right below the range or starting right above it joins too.
         int end = i;
-        int[] window = new int[Integer.bitCount(bits) * 2 + 8];
-        int size = 0;
+        boolean low = (bits & 1) != 0;
+        boolean high = (bits >>> (length - 1) & 1) != 0;
+        boolean head = first < end && runs[first] < minY;
+        boolean tail = first < end && runs[end - 1] > maxY;
+        int headLo = head ? runs[first] : minY;
+        int tailHi = tail ? runs[end - 1] : maxY;
         int keepBefore = first;
         int keepAfter = end;
-        if (first > 0) {
-            size = append(window, size, runs[first - 2], runs[first - 1]);
+        if (low && !head && first > 0 && runs[first - 1] == minY - 1) {
             keepBefore = first - 2;
+            headLo = runs[keepBefore];
         }
-        if (first < end && runs[first] < minY) {
-            size = append(window, size, runs[first], minY - 1);
-        }
-        for (int rest = bits; rest != 0;) {
-            int from = Integer.numberOfTrailingZeros(rest);
-            int to = from + Integer.numberOfTrailingZeros(~(rest >>> from)) - 1;
-            size = append(window, size, minY + from, minY + to);
-            rest &= ~bitRange(from, to);
-        }
-        if (first < end && runs[end - 1] > maxY) {
-            size = append(window, size, maxY + 1, runs[end - 1]);
-        }
-        if (end < runs.length) {
-            size = append(window, size, runs[end], runs[end + 1]);
+        if (high && !tail && end < runs.length && runs[end] == maxY + 1) {
             keepAfter = end + 2;
+            tailHi = runs[end + 1];
         }
+        boolean headPiece = head && !low;
+        boolean tailPiece = tail && !high;
+        int newRuns = Integer.bitCount(bits & ~(bits << 1)) + (headPiece ? 1 : 0) + (tailPiece ? 1 : 0);
+        int size = newRuns * 2;
 
         int total = keepBefore + size + runs.length - keepAfter;
         if (total == 0) {
             runs = EMPTY;
             return true;
         }
-        int[] updated = new int[total];
-        System.arraycopy(runs, 0, updated, 0, keepBefore);
-        System.arraycopy(window, 0, updated, keepBefore, size);
-        System.arraycopy(runs, keepAfter, updated, keepBefore + size, runs.length - keepAfter);
+        // same run count: rewrite the window in place, as set does; everything it reads is already in locals
+        int[] updated = runs;
+        if (total != runs.length) {
+            updated = new int[total];
+            System.arraycopy(runs, 0, updated, 0, keepBefore);
+            System.arraycopy(runs, keepAfter, updated, keepBefore + size, runs.length - keepAfter);
+        }
+        int at = keepBefore;
+        if (headPiece) {
+            updated[at++] = headLo;
+            updated[at++] = minY - 1;
+        }
+        for (int rest = bits; rest != 0;) {
+            int from = Integer.numberOfTrailingZeros(rest);
+            int to = from + Integer.numberOfTrailingZeros(~(rest >>> from)) - 1;
+            updated[at++] = from == 0 ? headLo : minY + from;
+            updated[at++] = to == length - 1 ? tailHi : minY + to;
+            rest &= ~bitRange(from, to);
+        }
+        if (tailPiece) {
+            updated[at++] = maxY + 1;
+            updated[at] = tailHi;
+        }
         runs = updated;
         return true;
     }
