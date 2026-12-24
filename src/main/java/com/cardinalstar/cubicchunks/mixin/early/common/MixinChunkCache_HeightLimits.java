@@ -31,6 +31,7 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 import com.cardinalstar.cubicchunks.world.ICubicWorld;
+import com.cardinalstar.cubicchunks.world.api.IMinMaxHeight;
 
 /**
  * Modifies ChunkCache to support extended world height.
@@ -41,10 +42,20 @@ import com.cardinalstar.cubicchunks.world.ICubicWorld;
 
 @ParametersAreNonnullByDefault
 @Mixin(ChunkCache.class)
-public class MixinChunkCache_HeightLimits {
+public class MixinChunkCache_HeightLimits implements IMinMaxHeight {
 
     @Shadow
     private World worldObj;
+
+    @Override
+    public int getMinHeight() {
+        return ((ICubicWorld) worldObj).getMinHeight();
+    }
+
+    @Override
+    public int getMaxHeight() {
+        return ((ICubicWorld) worldObj).getMaxHeight();
+    }
 
     @ModifyConstant(
         method = "getBlock",
@@ -58,6 +69,18 @@ public class MixinChunkCache_HeightLimits {
 
     @ModifyConstant(method = "getBlock", constant = @Constant(intValue = 256))
     private int getBlock_getMaxHeight(int orig) {
+        return ((ICubicWorld) worldObj).getMaxHeight();
+    }
+
+    @ModifyConstant(
+        method = "getBlockMetadata",
+        constant = @Constant(expandZeroConditions = Constant.Condition.LESS_THAN_ZERO, intValue = 0, ordinal = 0))
+    private int getBlockMetadata_getMinHeight(int orig) {
+        return ((ICubicWorld) worldObj).getMinHeight();
+    }
+
+    @ModifyConstant(method = "getBlockMetadata", constant = @Constant(intValue = 256))
+    private int getBlockMetadata_getMaxHeight(int orig) {
         return ((ICubicWorld) worldObj).getMaxHeight();
     }
 
