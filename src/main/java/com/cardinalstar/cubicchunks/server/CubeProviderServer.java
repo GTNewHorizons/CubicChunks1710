@@ -132,12 +132,12 @@ public class CubeProviderServer extends ChunkProviderServer
     }
 
     private static void rejectOldStorage(WorldServer worldServer) {
-        Path marker = worldServer.getSaveHandler()
+        Path oldCubes = worldServer.getSaveHandler()
             .getWorldDirectory()
             .toPath()
-            .resolve("data/cubicchunks.world_format.dat");
-        if (Files.exists(marker)) {
-            CubicChunks.LOGGER.error("storage.old.rejected marker={}", marker);
+            .resolve("region3d");
+        if (Files.isDirectory(oldCubes)) {
+            CubicChunks.LOGGER.error("storage.old.rejected folder={}", oldCubes);
             StartupQuery.notify(StatCollector.translateToLocal("cubicchunks.storage.old"));
             StartupQuery.abort();
         }
