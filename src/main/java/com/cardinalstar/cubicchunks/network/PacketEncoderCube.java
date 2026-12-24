@@ -28,7 +28,6 @@ import java.util.concurrent.Future;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
@@ -45,18 +44,18 @@ import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.github.bsideup.jabel.Desugar;
 
 /**
- * A cube's blocks and biomes ({@link CubeClientData}) and the local addresses of its tile entities on the server, where
- * the client creates its own.
+ * A cube's blocks, light and biomes ({@link CubeClientData}) and the local addresses of its tile entities on the
+ * server, where the client creates its own.
  */
 @ParametersAreNonnullByDefault
 public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
 
     @Desugar
-    public record PacketCube(CubePos cubePos, byte[] data, short[] tiles, @Nullable Future<NBTTagCompound> decoded)
+    public record PacketCube(CubePos cubePos, byte[] data, short[] tiles, @Nullable Future<byte[]> decoded)
         implements CCPacket {
 
         /** This packet with its client data already being decoded ({@link CubePredecoder}). */
-        PacketCube withDecoded(Future<NBTTagCompound> decoding) {
+        PacketCube withDecoded(Future<byte[]> decoding) {
             return new PacketCube(cubePos, data, tiles, decoding);
         }
 
@@ -127,7 +126,7 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
 
         CubePos pos = packet.cubePos;
 
-        NBTTagCompound clientData;
+        byte[] clientData;
         try {
             clientData = packet.decoded != null ? CubePredecoder.join(packet.decoded) : null;
             if (clientData == null) clientData = CubeClientData.decode(packet.data);

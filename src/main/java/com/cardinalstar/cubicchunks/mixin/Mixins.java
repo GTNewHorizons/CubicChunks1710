@@ -117,18 +117,9 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.worldgen.MixinChunkProviderGenerate")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
-    ACCESSOR_EXTENDED_BLOCK_STORAGE(new MixinBuilder("Accessors for the block counts of ExtendedBlockStorage")
-        .addCommonMixins("common.AccessorExtendedBlockStorage")
-        .setPhase(Phase.EARLY)
-        .setApplyIf(() -> true)),
     ACCESSOR_S23(new MixinBuilder("Accessors for X/Y/Z fields for S23PacketBlockChange")
         .addCommonMixins("common.AccessorS23PacketBlockChange")
         .setPhase(Phase.EARLY)
-        .setApplyIf(() -> true)),
-    MIXIN_S23_HEIGHTLIMITS(new MixinBuilder("Changing packet S23 for reading and writing ints to Y values")
-        .addCommonMixins("common.MixinS23PacketBlockChange")
-        .setPhase(Phase.EARLY)
-        .addExcludedMod(Mods.ChunkAPI)
         .setApplyIf(() -> true)),
     MIXIN_BIOME_GEN_BASE(
         new MixinBuilder("Removes bedrock for pure cubic worlds.").addCommonMixins("common.MixinBiomeGenBase")
@@ -259,10 +250,6 @@ public enum Mixins implements IMixins {
         .addCommonMixins("common.MixinServerConfigurationManager")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
-    MIXIN_REGION_FILE_CACHE(
-        new MixinBuilder("I believe this is for compat but IDK").addCommonMixins("common.MixinRegionFileCache")
-            .setPhase(Phase.EARLY)
-            .setApplyIf(() -> true)),
     MIXIN_ENTITY_LIVING_BASE(new MixinBuilder("Fix enttiy handling").addClientMixins("common.MixinEntityLivingBase")
         .setPhase(Phase.EARLY)
         .setApplyIf(() -> true)),
@@ -282,10 +269,6 @@ public enum Mixins implements IMixins {
     // =============================================================
     // Client Mixins
     // =============================================================
-    MIXIN_COMPACTION_PROGRESS(new MixinBuilder("Show region compaction progress while loading a world")
-        .addClientMixins("client.MixinLoadingScreenRenderer")
-        .setPhase(Phase.EARLY)
-        .setApplyIf(() -> true)),
     MIXIN_I_CHUNK_PROVIDER_CLIENT(new MixinBuilder("Implements IChunkProviderClient on ChunkProviderClient")
         .addClientMixins("client.IChunkProviderClient")
         .setPhase(Phase.EARLY)
@@ -382,7 +365,6 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Overwrite ChunkAPI CoordiantePacker algorithm with a CC-compatible one")
             .addCommonMixins("mod.MixinBlockPosUtil")
             .setPhase(Phase.LATE)
-            .addRequiredMod(Mods.ChunkAPI)
             .setApplyIf(() -> true)),
     MIXIN_JOURNEYMAP_RENDER_GUARD(new MixinBuilder("Discard incomplete JourneyMap surface renders")
         .addClientMixins("mod.MixinJourneyMapChunkPainter", "mod.MixinJourneyMapChunkRenderController")

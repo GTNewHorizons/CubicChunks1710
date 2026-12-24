@@ -22,12 +22,12 @@ package com.cardinalstar.cubicchunks.lighting;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import com.cardinalstar.cubicchunks.api.ICube;
+import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 
 @ParametersAreNonnullByDefault
@@ -70,11 +70,9 @@ public interface ILightingManager {
 
     void processUpdatesOnAccess();
 
-    String getId();
+    void writeLightData(ICube cube, CCPacketBuffer out);
 
-    void writeToNbt(ICube cube, NBTTagCompound lightingInfo);
-
-    void readFromNbt(ICube cube, NBTTagCompound lightingInfo);
+    void readLightData(ICube cube, CCPacketBuffer in);
 
     Cube.ICubeLightTrackingInfo createLightData(ICube cube);
 

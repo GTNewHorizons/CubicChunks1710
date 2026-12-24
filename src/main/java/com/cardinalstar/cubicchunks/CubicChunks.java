@@ -20,32 +20,24 @@
  */
 package com.cardinalstar.cubicchunks;
 
-import java.io.IOException;
-import java.nio.file.Path;
-
 import javax.annotation.Nonnull;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
-import net.minecraft.world.storage.ISaveHandler;
 import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.cardinalstar.cubicchunks.api.world.storage.ICubicStorage;
-import com.cardinalstar.cubicchunks.api.world.storage.StorageFormatFactory;
+import com.armisael.palettized.api.PalettizedChunks;
 import com.cardinalstar.cubicchunks.api.worldtype.VanillaCubicWorldType;
 import com.cardinalstar.cubicchunks.async.TaskPool;
 import com.cardinalstar.cubicchunks.event.handlers.ClientEventHandler;
 import com.cardinalstar.cubicchunks.event.handlers.CommonEventHandler;
 import com.cardinalstar.cubicchunks.network.NetworkChannel;
 import com.cardinalstar.cubicchunks.server.ICubicChunksServer;
-import com.cardinalstar.cubicchunks.server.chunkio.RegionCubeStorage;
-import com.cardinalstar.cubicchunks.server.chunkio.StartupRegionCompaction;
+import com.cardinalstar.cubicchunks.server.chunkio.AnvilChunkConverter;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
 import com.cardinalstar.cubicchunks.util.SideUtils;
 import com.cardinalstar.cubicchunks.world.worldgen.WorldGenerators;
@@ -61,14 +53,11 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerAboutToStartEvent;
-import cpw.mods.fml.common.event.FMLServerStartedEvent;
-import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.internal.NetworkModHolder;
-import cpw.mods.fml.common.registry.GameRegistry.UniqueIdentifier;
 
 @ParametersAreNonnullByDefault
-@Mod(modid = CubicChunks.MODID, useMetadata = true, dependencies = "required-after:RegionLib;")
+@Mod(modid = CubicChunks.MODID, useMetadata = true, dependencies = "required-after:palettized;")
 public class CubicChunks {
 
     public static final int MAX_RENDER_DISTANCE = 64;
@@ -87,7 +76,6 @@ public class CubicChunks {
     public void preInit(FMLPreInitializationEvent e) {
         LOGGER = e.getModLog();
 
-        registerStorageFormatProviders();
         VanillaCubicWorldType.init();
 
         LOGGER.debug("Registered world types");
@@ -147,6 +135,7 @@ public class CubicChunks {
                 .register(clientEventHandler);
         });
         NetworkChannel.init();
+        PalettizedChunks.registerConverter(new AnvilChunkConverter());
     }
 
     @Mod.EventHandler
@@ -156,7 +145,6 @@ public class CubicChunks {
 
     @Mod.EventHandler
     public void onServerAboutToStart(FMLServerAboutToStartEvent event) {
-        StartupRegionCompaction.begin();
         SideUtils.runForSide(() -> () -> {
             MinecraftServer server = event.getServer();
             server.setBuildLimit(CubicChunks.MAX_SUPPORTED_BLOCK_Y);
@@ -164,21 +152,6 @@ public class CubicChunks {
         }, () -> () -> {
             // no-op, done by mixin
         });
-    }
-
-    @Mod.EventHandler
-    public void onServerStarted(FMLServerStartedEvent event) {
-        StartupRegionCompaction.finish();
-    }
-
-    @Mod.EventHandler
-    public void onServerStopped(FMLServerStoppedEvent event) {
-        StartupRegionCompaction.finish();
-    }
-
-    public static void registerStorageFormatProviders() {
-        StorageFormatFactory.REGISTRY
-            .register(StorageFormatFactory.BUNDLES, new DefaultStorageFormatFactory(StorageFormatFactory.BUNDLES));
     }
 
     // essentially a copy of FMLLog.bigWarning, with more lines of stacktrace
@@ -191,35 +164,5 @@ public class CubicChunks {
             LOGGER.log(Level.WARN, "*  at {}{}", trace[i].toString(), i == 9 ? "..." : "");
         }
         LOGGER.log(Level.WARN, "****************************************");
-    }
-
-    private static class DefaultStorageFormatFactory extends StorageFormatFactory {
-
-        public DefaultStorageFormatFactory(UniqueIdentifier format) {
-            setRegistryName(format);
-            setUnlocalizedName("cubicchunks.gui.storagefmt.bundles");
-        }
-
-        @Override
-        public Path getWorldSaveDirectory(ISaveHandler saveHandler, WorldServer worldServer) {
-            Path path = worldServer.getSaveHandler()
-                .getWorldDirectory()
-                .toPath();
-
-            if (worldServer.provider.getSaveFolder() != null) {
-                return path.resolve(worldServer.provider.getSaveFolder());
-            } else {
-                return path;
-            }
-        }
-
-        @Override
-        public ICubicStorage provideStorage(World world, Path path) throws IOException {
-            return RegionCubeStorage.openForWorld(
-                world.getSaveHandler()
-                    .getWorldDirectory()
-                    .toPath(),
-                path);
-        }
     }
 }

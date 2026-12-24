@@ -24,12 +24,10 @@ package com.cardinalstar.cubicchunks.lighting;
 import static com.cardinalstar.cubicchunks.util.Coords.blockToLocal;
 import static com.cardinalstar.cubicchunks.util.Coords.localToBlock;
 
-import java.util.Arrays;
-
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
-import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.MathHelper;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -41,6 +39,7 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.lighting.phosphor.LightingHooks;
 import com.cardinalstar.cubicchunks.lighting.phosphor.PhosphorLightEngine;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
+import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
 import com.cardinalstar.cubicchunks.util.Coords;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
@@ -112,44 +111,35 @@ public class LightingManager implements ILightingManager {
         }
     }
 
-    /** Saved as each cube's LightingInfoType. */
-    public static final String ID = "phosphor_cc";
-
     @Override
-    public String getId() {
-        return ID;
-    }
-
-    @Override
-    public void writeToNbt(ICube cube, NBTTagCompound lightingInfo) {
-        lightingInfo.setIntArray("LastHeightMap", currentHeights(cube.getColumn()));
-        LightingHooks.writeNeighborLightChecksToNBT(cube, lightingInfo);
-    }
-
-    @Override
-    public void readFromNbt(ICube cube, NBTTagCompound lightingInfo) {
+    public void writeLightData(ICube cube, CCPacketBuffer out) {
         CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
+        writeLightData(cube.getY(), ((IColumnInternal) cube.getColumn()).getHeights(), lightData, out);
+    }
 
-        lightData.lastHeightMap = lightingInfo.hasKey("LastHeightMap") ? lightingInfo.getIntArray("LastHeightMap")
-            : null;
-        if (lightData.lastHeightMap != null) {
-            Arrays.fill(lightData.lastSaveHeightMapInfo, 0L);
-            for (int i = 0; i < lightData.lastHeightMap.length; i++) {
-                int cy = Coords.blockToCube(lightData.lastHeightMap[i] - 1);
-                int flags = 0;
-                if (cy >= cube.getY()) {
-                    flags |= 1;
-                }
-                if (cy <= cube.getY()) {
-                    flags |= 2;
-                }
-                int idx = i >> 5;
-                int bit = (i & 31) << 1;
-
-                lightData.lastSaveHeightMapInfo[idx] |= (long) flags << bit;
-            }
+    /** @param heights the top block Y + 1 of each block column {@code z << 4 | x} */
+    public static void writeLightData(int cubeY, int[] heights, CubeLightData lightData, CCPacketBuffer out) {
+        int minY = Coords.cubeToMinBlock(cubeY);
+        byte[] localHeights = new byte[heights.length];
+        for (int i = 0; i < heights.length; i++) {
+            localHeights[i] = (byte) (MathHelper.clamp_int(heights[i], minY, minY + Cube.SIZE + 1) - minY);
         }
-        LightingHooks.readNeighborLightChecksFromNBT(cube, lightingInfo);
+        out.writeBytes(localHeights);
+        out.writeLong(lightData.neighborLightChecksSky);
+        out.writeLong(lightData.neighborLightChecksBlock);
+    }
+
+    @Override
+    public void readLightData(ICube cube, CCPacketBuffer in) {
+        int minY = Coords.cubeToMinBlock(cube.getY());
+        CubeLightData lightData = (CubeLightData) ((Cube) cube).getCubeLightData();
+        lightData.lastHeightMap = new int[Cube.SIZE * Cube.SIZE];
+        for (int i = 0; i < lightData.lastHeightMap.length; i++) {
+            lightData.lastHeightMap[i] = minY + in.readByte();
+        }
+        lightData.savedHeights = lightData.lastHeightMap;
+        lightData.neighborLightChecksSky = in.readLong();
+        lightData.neighborLightChecksBlock = in.readLong();
     }
 
     @Override
@@ -191,18 +181,6 @@ public class LightingManager implements ILightingManager {
         // and are never communicated to the client (setLightValue does not call
         // markBlockForUpdate - it only sets cube.isModified for disk persistence).
         processUpdates();
-    }
-
-    /**
-     * The real top block Y + 1 for each block column, as compared on load. Not {@code Chunk.heightMap}: that is capped
-     * at the world's actual height for mods.
-     */
-    private static int[] currentHeights(IColumnInternal column) {
-        int[] heights = new int[Cube.SIZE * Cube.SIZE];
-        for (int i = 0; i < heights.length; i++) {
-            heights[i] = column.getTopYWithStaging(i & 0xF, i >> 4) + 1;
-        }
-        return heights;
     }
 
     /**
@@ -264,56 +242,40 @@ public class LightingManager implements ILightingManager {
          * null value means no update from height change from last save
          */
         public int[] lastHeightMap = null;
-        // each position has 2 bits:
-        // 00 -> unknown, always save
-        // 01 -> height was above the current cube, save if flags changed
-        // 10 -> height was below the current cube, save if flags changed
-        // 11 -> height was in the current cube, no need to save, if saving is needed the cube will be modified
-        public long[] lastSaveHeightMapInfo = new long[8]; // xSize*zSize * 2 bits per entry / Long.SIZE
+        /** Heights with the same {@link #compareToCube} as at the last save, or null when the cube isn't saved yet. */
+        @Nullable
+        private int[] savedHeights;
 
+        /**
+         * Returns true when the cube isn't saved yet, or when a top block that was below, in, or above the cube at the
+         * last save is now in another of these places.
+         */
         @Override
         public boolean needsSaving(ICube cube) {
-            int[] heightmap = currentHeights(cube.getColumn());
-            for (int i = 0; i < heightmap.length; i++) {
-                int cy = Coords.blockToCube(heightmap[i] - 1);
-                int idx = i >> 5;
-                int bit = (i & 31) << 1;
-                int flags = (int) ((lastSaveHeightMapInfo[idx] >>> bit) & 3);
-                if (flags == 0) {
-                    return true;
-                }
-                int newFlags = 0;
-                if (cy >= cube.getY()) {
-                    newFlags |= 1;
-                }
-                if (cy <= cube.getY()) {
-                    newFlags |= 2;
-                }
-                if (flags != newFlags) {
+            int[] heights = ((IColumnInternal) cube.getColumn()).getHeights();
+            if (heights == savedHeights) {
+                return false;
+            }
+            if (savedHeights == null) {
+                return true;
+            }
+            for (int i = 0; i < heights.length; i++) {
+                if (compareToCube(heights[i], cube) != compareToCube(savedHeights[i], cube)) {
                     return true;
                 }
             }
+            savedHeights = heights;
             return false;
+        }
+
+        private static int compareToCube(int height, ICube cube) {
+            int topY = height - 1;
+            return Integer.compare(Coords.blockToCube(topY), cube.getY());
         }
 
         @Override
         public void markSaved(ICube cube) {
-            Arrays.fill(lastSaveHeightMapInfo, 0L);
-            int[] heightmap = currentHeights(cube.getColumn());
-            for (int i = 0; i < heightmap.length; i++) {
-                int cy = Coords.blockToCube(heightmap[i] - 1);
-                int flags = 0;
-                if (cy >= cube.getY()) {
-                    flags |= 1;
-                }
-                if (cy <= cube.getY()) {
-                    flags |= 2;
-                }
-                int idx = i >> 5;
-                int bit = (i & 31) << 1;
-
-                lastSaveHeightMapInfo[idx] |= (long) flags << bit;
-            }
+            savedHeights = ((IColumnInternal) cube.getColumn()).getHeights();
         }
     }
 }

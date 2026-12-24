@@ -30,8 +30,8 @@ public interface ICubeIO extends Flushable, Closeable {
         saveCube(pos, cube, false);
     }
 
-    /** Called every server tick: writes saves that waited for the rest of their cube bundle. */
-    default void tick() {}
+    /// Forces the saves queued before this call to disk once they are written
+    void sync();
 
     NBTTagCompound loadColumn(ChunkCoordIntPair pos) throws LoadFailureException;
 
@@ -40,6 +40,9 @@ public interface ICubeIO extends Flushable, Closeable {
     void preloadColumn(ChunkCoordIntPair pos);
 
     void preloadCube(CubePos pos, CubeInitLevel level);
+
+    /** Drops cached data over the byte budget. Call on each server tick. */
+    void tick();
 
     void trimCaches();
 }
