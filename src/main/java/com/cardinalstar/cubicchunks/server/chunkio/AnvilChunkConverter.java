@@ -51,12 +51,8 @@ public final class AnvilChunkConverter implements ChunkConverter {
 
         boolean populated = level.getBoolean("TerrainPopulated");
         boolean lit = populated && level.getBoolean("LightPopulated");
-        int[] heights = new int[Cube.SIZE * Cube.SIZE];
-        for (int i = 0; i < heights.length; i++) {
-            heights[i] = opacity.getTopBlockY(i & 0xF, i >> 4) + 1;
-        }
         for (int y = 0; y < cubes.length; y++) {
-            cubes[y].setByteArray("CubicChunks", IONbtWriter.writeAnvilState(y, populated, lit, heights));
+            cubes[y].setByteArray("CubicChunks", IONbtWriter.writeAnvilState(y, populated, lit, opacity.getHeights()));
         }
     }
 

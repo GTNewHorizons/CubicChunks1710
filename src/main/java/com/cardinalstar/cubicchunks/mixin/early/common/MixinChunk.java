@@ -1089,6 +1089,12 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
     }
 
     @Override
+    public int[] getHeights() {
+        // vanilla writes into `heightMap`
+        return isColumn ? ((HeightMap3D) opacityIndex).getHeights() : heightMap.clone();
+    }
+
+    @Override
     public void writeHeightmapDataForClient(CCPacketBuffer out) {
         ((HeightMap3D) this.opacityIndex).writeCompact(out);
         getPrecipitationIndex().writeCompact(out);
