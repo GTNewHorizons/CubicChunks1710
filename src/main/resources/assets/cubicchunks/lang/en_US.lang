@@ -39,4 +39,5 @@ generator.VanillaCubic=Vanilla + Cubic
 #################################
 
 cubicchunks.build.too.low=Minimum building depth reached
+cubicchunks.storage.old=This world was saved by an older version of CubicChunks, which this version cannot read, so it was not loaded.
 

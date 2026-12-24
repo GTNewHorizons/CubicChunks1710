@@ -20,6 +20,8 @@
  */
 package com.cardinalstar.cubicchunks.server;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -36,6 +38,7 @@ import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.profiler.Profiler;
 import net.minecraft.util.IProgressUpdate;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.biome.BiomeGenBase;
@@ -63,6 +66,7 @@ import com.cardinalstar.cubicchunks.world.cube.ICubeProviderInternal;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.MultimapBuilder;
 
+import cpw.mods.fml.common.StartupQuery;
 import it.unimi.dsi.fastutil.ints.Int2ObjectRBTreeMap;
 import it.unimi.dsi.fastutil.ints.IntComparator;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -116,6 +120,7 @@ public class CubeProviderServer extends ChunkProviderServer
     public CubeProviderServer(WorldServer worldServer, IChunkLoader chunkLoader, IWorldGenerator worldGenerator,
         IChunkProvider chunkGenerator) {
         super(worldServer, chunkLoader, chunkGenerator);
+        rejectOldStorage(worldServer);
 
         this.worldGenerator = worldGenerator;
         this.worldServer = worldServer;
@@ -124,6 +129,18 @@ public class CubeProviderServer extends ChunkProviderServer
 
         this.emptyColumn = new EmptyColumn(worldServer, 0, 0);
         this.emptyCube = new BlankCube(emptyColumn);
+    }
+
+    private static void rejectOldStorage(WorldServer worldServer) {
+        Path marker = worldServer.getSaveHandler()
+            .getWorldDirectory()
+            .toPath()
+            .resolve("data/cubicchunks.world_format.dat");
+        if (Files.exists(marker)) {
+            CubicChunks.LOGGER.error("storage.old.rejected marker={}", marker);
+            StartupQuery.notify(StatCollector.translateToLocal("cubicchunks.storage.old"));
+            StartupQuery.abort();
+        }
     }
 
     class LoadingCallbacks implements CubeLoaderCallback {
