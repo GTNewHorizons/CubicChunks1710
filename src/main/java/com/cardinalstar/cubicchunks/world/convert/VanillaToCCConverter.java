@@ -44,8 +44,8 @@ import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
  * <p>
  * A chunk becomes a column and 16 cubes:
  * <ul>
- * <li>Each section's NBT is the cube's section, unchanged, whatever block ID format it is in. The game reads a cube's
- * section with the same code as a chunk's.</li>
+ * <li>Each section's NBT is the cube's section. The game reads a cube's section with the same code as a chunk's. Only
+ * NotEnoughIDs' block arrays are replaced, see {@link SectionBlocks#splitWideArrays}.</li>
  * <li>The column gets the height maps the game keeps for it (which blocks block light, and which stop rain), computed
  * from the blocks with the world's own block IDs.</li>
  * <li>The cubes keep vanilla's light and are marked as lit, with the lighting data the game saves. A chunk vanilla had
@@ -273,6 +273,7 @@ public final class VanillaToCCConverter extends WorldConverter {
             if (y < 0 || y >= ANVIL_SECTIONS) {
                 throw new UnreadableChunkException("Chunk " + chunkX + "," + chunkZ + " has a section at Y " + y, null);
             }
+            SectionBlocks.splitWideArrays(section);
             sections[y] = section;
         }
 

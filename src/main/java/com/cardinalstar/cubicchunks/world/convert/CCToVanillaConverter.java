@@ -38,7 +38,7 @@ import io.netty.buffer.Unpooled;
  * Converts a cube storage world into vanilla's Anvil format. A column and its cubes from Y 0 to 15 become a chunk;
  * vanilla cannot hold anything above or below, so that is left out (and stays in the backup).
  * <p>
- * Each cube's section is the chunk's section, unchanged, see {@link VanillaToCCConverter}. The cube storage is read
+ * Each cube's section is the chunk's section, unchanged. The cube storage is read
  * with the game's own storage code, which opens region files for writing and may pad a file that was cut off; it does
  * not change what they hold. The chunk keeps the cubes'
  * light when nothing above Y 255 shades it and all its cubes are lit; otherwise vanilla lights it again.
