@@ -41,5 +41,8 @@ public interface ICubeIO extends Flushable, Closeable {
 
     void preloadCube(CubePos pos, CubeInitLevel level);
 
+    /** Drops cached data over the byte budget. Call on each server tick. */
+    void tick();
+
     void trimCaches();
 }

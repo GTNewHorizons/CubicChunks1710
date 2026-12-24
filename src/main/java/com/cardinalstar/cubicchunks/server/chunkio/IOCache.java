@@ -151,7 +151,6 @@ final class IOCache<K> {
             } else {
                 put(pos, new Entry(State.CLEAN, false, null, packed, now));
             }
-            trim(now, 100);
         }
     }
 
@@ -165,7 +164,6 @@ final class IOCache<K> {
             pos,
             tag == null ? new Entry(State.ABSENT, false, null, null, now)
                 : new Entry(State.PRELOADED, false, tag, null, now));
-        trim(now, 100);
         return true;
     }
 
@@ -229,32 +227,45 @@ final class IOCache<K> {
     }
 
     /**
-     * Drops expired read-ahead data and, oldest first, written data and absent markers while over the byte budget.
-     * Checks at most {@code maxChecks} entries. Pending saves are never dropped.
+     * Drops written data and absent markers, oldest first, while the cache is over the byte budget. Pending saves and
+     * read-ahead data stay.
      */
-    synchronized void trim(long now, int maxChecks) {
-        var fences = saves.object2ObjectEntrySet()
-            .fastIterator();
-        for (int i = 0; i < maxChecks && fences.hasNext(); i++) {
-            if (now - fences.next()
-                .getValue()[1] < saveFenceMillis) break;
-            fences.remove();
-        }
+    synchronized void trimToBudget(long now) {
+        dropExpiredFences(now);
         var iter = entries.object2ObjectEntrySet()
             .fastIterator();
-        int checked = 0;
-        while (iter.hasNext() && checked++ < maxChecks) {
+        while (keptBytes > budgetBytes && iter.hasNext()) {
             Entry entry = iter.next()
                 .getValue();
-            boolean drop = switch (entry.state) {
-                case PENDING -> false;
-                case PRELOADED -> now - entry.time >= preloadExpiryMillis;
-                default -> keptBytes > budgetBytes;
-            };
-            if (drop) {
+            if (entry.state == State.CLEAN || entry.state == State.ABSENT) {
                 remove(entry);
                 iter.remove();
             }
+        }
+    }
+
+    /** Drops expired read-ahead data and the data that {@link #trimToBudget} drops. Each call checks every entry. */
+    synchronized void trim(long now) {
+        trimToBudget(now);
+        var iter = entries.object2ObjectEntrySet()
+            .fastIterator();
+        while (iter.hasNext()) {
+            Entry entry = iter.next()
+                .getValue();
+            if (entry.state == State.PRELOADED && now - entry.time >= preloadExpiryMillis) {
+                remove(entry);
+                iter.remove();
+            }
+        }
+    }
+
+    private void dropExpiredFences(long now) {
+        var fences = saves.object2ObjectEntrySet()
+            .fastIterator();
+        while (fences.hasNext()) {
+            if (now - fences.next()
+                .getValue()[1] < saveFenceMillis) return;
+            fences.remove();
         }
     }
 

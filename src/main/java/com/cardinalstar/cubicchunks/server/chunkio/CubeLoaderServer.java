@@ -454,6 +454,11 @@ public class CubeLoaderServer implements ICubeLoader {
     }
 
     @Override
+    public void tickIO() {
+        cubeIO.tick();
+    }
+
+    @Override
     public void trimCaches() {
         cubeIO.trimCaches();
     }

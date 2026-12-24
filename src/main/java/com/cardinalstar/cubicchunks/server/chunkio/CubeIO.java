@@ -34,8 +34,6 @@ public class CubeIO implements ICubeIO {
     private static final long PRELOAD_EXPIRY_MILLIS = 30_000;
     // how long a save is remembered to refuse reads that started before it (the old cache kept saves this long)
     private static final long SAVE_FENCE_MILLIS = 120_000;
-    // how many entries a single save may check when trimming, to keep saves fast
-    private static final int SAVE_TRIM_CHECKS = 100;
     // a save that could not be written is logged at most this often, the ones in between are counted
     private static final long SAVE_FAILURE_LOG_MILLIS = 60_000;
     // how many columns or cubes of a failed write are kept in memory for the next write
@@ -305,13 +303,21 @@ public class CubeIO implements ICubeIO {
         }
     }
 
-    /// Trims both caches fully. Called periodically, because trimming on save alone never runs when nothing is saved.
+    @Override
+    public void tick() {
+        long now = System.currentTimeMillis();
+
+        columnCache.trimToBudget(now);
+        cubeCache.trimToBudget(now);
+    }
+
+    /// Drops expired read-ahead data too. This checks every entry of both caches, so don't call it on each tick.
     @Override
     public void trimCaches() {
         long now = System.currentTimeMillis();
 
-        columnCache.trim(now, Integer.MAX_VALUE);
-        cubeCache.trim(now, Integer.MAX_VALUE);
+        columnCache.trim(now);
+        cubeCache.trim(now);
     }
 
     @Override
@@ -339,7 +345,6 @@ public class CubeIO implements ICubeIO {
 
         // cached before queueing, so the write cannot finish before its entry exists
         columnCache.putPending(pos, tag, unloading, now);
-        columnCache.trim(now, SAVE_TRIM_CHECKS);
 
         TaskPool.submit(saveExecutor, new SaveColumn(pos, tag));
     }
@@ -365,7 +370,6 @@ public class CubeIO implements ICubeIO {
 
         // cached before queueing, so the write cannot finish before its entry exists
         cubeCache.putPending(pos, tag, unloading, now);
-        cubeCache.trim(now, SAVE_TRIM_CHECKS);
 
         TaskPool.submit(saveExecutor, new SaveCube(pos, tag));
     }

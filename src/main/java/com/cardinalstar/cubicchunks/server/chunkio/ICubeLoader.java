@@ -57,4 +57,7 @@ public interface ICubeLoader extends Flushable, Closeable {
     void doGC();
 
     void trimCaches();
+
+    /** Call on each server tick. */
+    void tickIO();
 }
