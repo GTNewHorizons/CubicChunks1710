@@ -11,20 +11,31 @@ import net.minecraftforge.common.util.Constants.NBT;
 
 import com.armisael.palettized.api.ChunkConverter;
 import com.armisael.palettized.api.PalettizedSections;
+import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.util.Coords;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
 import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
 
 /**
- * Adds the column data and the state of each cube to a chunk of an Anvil world. An empty cube gets a state too
+ * Adds the column data and the cube states to a chunk that was saved without CubicChunks. Palettized saves the
+ * states in the chunk's local column.
  */
 @ParametersAreNonnullByDefault
 public final class AnvilChunkConverter implements ChunkConverter {
 
     @Override
+    public String getName() {
+        return CubicChunks.MODID;
+    }
+
+    @Override
     public void convertChunk(int chunkX, int chunkZ, NBTTagCompound chunkTag) throws IOException {
         NBTTagCompound level = chunkTag.getCompoundTag("Level");
+        // CubicChunks already saved or converted this chunk
+        if (level.hasKey("v")) {
+            return;
+        }
         NBTTagCompound[] cubes = collectCubes(level);
         HeightMap3D opacity = new HeightMap3D(
             new int[Cube.SIZE * Cube.SIZE],

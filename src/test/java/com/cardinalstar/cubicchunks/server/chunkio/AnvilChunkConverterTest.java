@@ -23,7 +23,10 @@ class AnvilChunkConverterTest {
         NBTTagCompound chunkTag = new NBTTagCompound();
         chunkTag.setTag("Level", level);
 
-        new AnvilChunkConverter().convertChunk(-3, 5, chunkTag);
+        AnvilChunkConverter converter = new AnvilChunkConverter();
+        converter.convertChunk(-3, 5, chunkTag);
+        level.removeTag("TerrainPopulated");
+        converter.convertChunk(-3, 5, chunkTag);
 
         NBTTagList sections = level.getTagList("Sections", NBT.TAG_COMPOUND);
         assertEquals(16, sections.tagCount());
