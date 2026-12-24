@@ -117,6 +117,17 @@ public abstract class MixinWorld_HeightLimit implements ICubicWorld {
         return getMaxHeight();
     }
 
+    /**
+     * Vanilla also looks at the blocks under a box whose floor is below 0, so entities found blocks and water they were
+     * not in.
+     */
+    @Definition(id = "minY", field = "Lnet/minecraft/util/AxisAlignedBB;minY:D")
+    @Expression("?.minY < 0.0")
+    @WrapOperation(method = { "checkBlockCollision", "isAnyLiquid" }, at = @At("MIXINEXTRAS:EXPRESSION"), require = 2)
+    private boolean startsOneBlockLower(double minY, double zero, Operation<Boolean> original) {
+        return false;
+    }
+
     @Definition(id = "chunkExists", method = "Lnet/minecraft/world/World;chunkExists(II)Z")
     @Expression("this.chunkExists(?, ?)")
     @Redirect(method = "blockExists", at = @At("MIXINEXTRAS:EXPRESSION"))
