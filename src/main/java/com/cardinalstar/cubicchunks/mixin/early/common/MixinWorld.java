@@ -545,7 +545,7 @@ public abstract class MixinWorld implements ICubicWorldInternal {
 
     @ModifyConstant(method = "getCollidingBoundingBoxes", constant = @Constant(intValue = 64), require = 1)
     private int collidingBoxFix1(int constant, @Local(argsOnly = true) AxisAlignedBB box) {
-        return (int) ((box.maxY - box.minY) / 2 + box.minY);
+        return cubicChunks$collisionProbeY(box);
     }
 
     /// Vanilla tests one height per block column before it reads the blocks a box touches, but the box, and the block
@@ -562,7 +562,16 @@ public abstract class MixinWorld implements ICubicWorldInternal {
 
     @ModifyConstant(method = "func_147461_a", constant = @Constant(intValue = 64), require = 1)
     private int collidingBoxFix2(int constant, @Local(argsOnly = true) AxisAlignedBB box) {
-        return (int) ((box.maxY - box.minY) / 2 + box.minY);
+        return cubicChunks$collisionProbeY(box);
+    }
+
+    private int cubicChunks$collisionProbeY(AxisAlignedBB box) {
+        // Probe an in-world row even when the box straddles a physical boundary. Floor rather
+        // than truncate: a negative fractional midpoint may otherwise select the next cube.
+        double middle = (box.maxY - box.minY) / 2 + box.minY;
+        // Do not turn an unrepresentable probe into an in-world scan of billions of rows.
+        if (!(middle >= Integer.MIN_VALUE && middle < Integer.MAX_VALUE)) return getMaxHeight();
+        return (int) Math.floor(Math.max(getMinHeight(), Math.min((double) getMaxHeight() - 1, middle)));
     }
 
     private static final List<Class<?>> allowedServerWorldClasses = ImmutableList.copyOf(

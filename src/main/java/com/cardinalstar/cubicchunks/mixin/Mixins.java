@@ -245,6 +245,10 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Allowing bats to fly and hang below y = 0.").addCommonMixins("common.MixinEntityBat")
             .setPhase(Phase.EARLY)
             .setApplyIf(() -> true)),
+    MIXIN_ENTITY_ENDERMAN(new MixinBuilder("Bound Enderman teleport searches in loaded cubic terrain.")
+        .addCommonMixins("common.MixinEntityEnderman")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)),
 
     // SERVER
     MIXIN_INTEGRATED_SERVER_ACCESSOR(
