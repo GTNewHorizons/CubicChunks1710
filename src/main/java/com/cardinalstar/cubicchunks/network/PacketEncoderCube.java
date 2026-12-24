@@ -45,19 +45,19 @@ import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.github.bsideup.jabel.Desugar;
 
 /**
- * A cube's blocks and biomes ({@link CubeClientData}) and the local addresses of its tile entities on the server, where
- * the client creates its own.
+ * A cube's blocks and biomes ({@link CubeClientData}), what other mods add to it ({@link CubicManagerData}) and the
+ * local addresses of its tile entities on the server, where the client creates its own.
  */
 @ParametersAreNonnullByDefault
 public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
 
     @Desugar
-    public record PacketCube(CubePos cubePos, byte[] data, short[] tiles, @Nullable Future<NBTTagCompound> decoded)
-        implements CCPacket {
+    public record PacketCube(CubePos cubePos, byte[] data, byte[] managerData, short[] tiles,
+        @Nullable Future<NBTTagCompound> decoded) implements CCPacket {
 
         /** This packet with its client data already being decoded ({@link CubePredecoder}). */
         PacketCube withDecoded(Future<NBTTagCompound> decoding) {
-            return new PacketCube(cubePos, data, tiles, decoding);
+            return new PacketCube(cubePos, data, managerData, tiles, decoding);
         }
 
         @Override
@@ -71,7 +71,12 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
     public static PacketCube createPacket(Cube cube) throws IOException {
         CubeStatusVisualizer.put(cube.getCoords(), CubeStatus.Synced);
 
-        return new PacketCube(cube.getCoords(), CubeClientData.encode(cube), tilePositions(cube), null);
+        return new PacketCube(
+            cube.getCoords(),
+            CubeClientData.encode(cube),
+            CubicManagerData.write(cube),
+            tilePositions(cube),
+            null);
     }
 
     /** The local addresses of a server cube's tile entities. */
@@ -96,6 +101,7 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
     public void writePacket(CCPacketBuffer buffer, PacketCube packet) {
         buffer.writeCubePos(packet.cubePos);
         buffer.writeByteArray(packet.data);
+        buffer.writeByteArray(packet.managerData);
 
         buffer.writeVarIntToBuffer(packet.tiles.length);
         for (short tile : packet.tiles) {
@@ -107,6 +113,7 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
     public PacketCube readPacket(CCPacketBuffer buffer) {
         CubePos pos = buffer.readCubePos();
         byte[] data = buffer.readByteArray();
+        byte[] managerData = buffer.readByteArray();
 
         // at most one per block
         int count = buffer.readVarIntFromBuffer();
@@ -118,7 +125,7 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
             tiles[i] = buffer.readShort();
         }
 
-        return new PacketCube(pos, data, tiles, null);
+        return new PacketCube(pos, data, managerData, tiles, null);
     }
 
     @Override
@@ -144,7 +151,7 @@ public class PacketEncoderCube extends CCPacketEncoder<PacketCube> {
 
         cube.setClientCube();
 
-        WorldEncoder.applyCube(cube, world, clientData, packet.tiles);
+        WorldEncoder.applyCube(cube, world, clientData, packet.managerData, packet.tiles);
 
         if (!cube.isCubeLoaded()) {
             cube.onCubeLoad();

@@ -101,7 +101,7 @@ class WorldEncoder {
         }
     }
 
-    private static byte @NotNull [] getBuffer(int maxSize) {
+    static byte @NotNull [] getBuffer(int maxSize) {
         byte[] buffer = BUFFER.get();
 
         if (buffer == null || buffer.length < maxSize) {
@@ -113,13 +113,16 @@ class WorldEncoder {
     }
 
     /**
-     * Sets a client cube's blocks and biomes from decoded client data and creates its tile entities at the positions
-     * the server sent ({@code tiles}, local addresses).
+     * Sets a client cube's blocks and biomes from decoded client data, applies other mods' data
+     * ({@link CubicManagerData}) and creates its tile entities at the positions the server sent ({@code tiles}, local
+     * addresses).
      */
-    static void applyCube(Cube cube, World world, @Nullable NBTTagCompound clientData, short[] tiles) {
+    static void applyCube(Cube cube, World world, @Nullable NBTTagCompound clientData, byte[] managerData,
+        short[] tiles) {
         cacheTileEntityBlockData(cube);
 
         CubeClientData.apply(cube, clientData);
+        CubicManagerData.read(cube, managerData);
 
         refreshTileEntities(cube, world);
 
