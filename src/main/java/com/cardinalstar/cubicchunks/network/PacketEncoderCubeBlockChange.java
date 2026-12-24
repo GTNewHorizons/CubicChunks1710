@@ -90,7 +90,7 @@ public class PacketEncoderCubeBlockChange extends CCPacketEncoder<PacketEncoderC
             change.field_148884_e = cube.getBlockMetadata(x, y, z);
 
             if (Mods.ChunkAPI.isModLoaded()) {
-                DataRegistryImpl.writeBlockToPacket(cube.getColumn(), wX, wY, wZ, change);
+                DataRegistryImpl.writeBlockToPacket(cube.getColumn(), x, wY, z, change);
             }
 
             updates.add(change);
