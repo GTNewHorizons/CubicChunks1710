@@ -245,6 +245,10 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Allowing bats to fly and hang below y = 0.").addCommonMixins("common.MixinEntityBat")
             .setPhase(Phase.EARLY)
             .setApplyIf(() -> true)),
+    MIXIN_ENTITY_ENDERMAN(new MixinBuilder("Bound Enderman teleport searches in loaded cubic terrain.")
+        .addCommonMixins("common.MixinEntityEnderman")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)),
 
     // SERVER
     MIXIN_INTEGRATED_SERVER_ACCESSOR(
@@ -361,6 +365,10 @@ public enum Mixins implements IMixins {
     // =============================================================
     // Mod Mixins
     // =============================================================
+    MIXIN_FORGE_BLOCK_FLUID_FINITE(new MixinBuilder("Allowing finite fluids to flow down below y = 0.")
+        .addCommonMixins("common.forge.MixinBlockFluidFinite")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)),
     MIXIN_FORGE_CHUNK_MANAGER_TICKET(new MixinBuilder("Add cubic chunk ticket data to ForgeChunkManager$Ticket")
         .addCommonMixins("common.forge.MixinTicket")
         .setPhase(Phase.EARLY)
