@@ -36,7 +36,6 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
-import com.cardinalstar.cubicchunks.server.chunkio.ICubeLoader;
 import com.cardinalstar.cubicchunks.util.MathUtil;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
@@ -62,9 +61,6 @@ public class FirstLightProcessor {
     public void diffuseSkylight(ICube cube) {
         ILightingManager lm = ((ICubicWorldInternal) cube.getWorld()).getLightingManager();
 
-        ICubeLoader loader = ((ICubicWorldInternal.Server) cube.getWorld()).getCubeCache()
-            .getCubeLoader();
-
         World world = cube.getWorld();
 
         int cX = cube.getX();
@@ -78,8 +74,6 @@ public class FirstLightProcessor {
         int bYMax = bY + 15;
 
         boolean isCubeEmpty = cube.isEmpty();
-
-        loader.cacheCubes(cX, cY, cZ, 1, 2, 1);
 
         ExtendedBlockStorage storage = cube.getStorage();
 
@@ -100,8 +94,6 @@ public class FirstLightProcessor {
         }
 
         if (cube.getWorld().provider.hasNoSky) {
-            loader.uncacheCubes();
-
             return;
         }
 
@@ -221,8 +213,6 @@ public class FirstLightProcessor {
                 }
             }
         }
-
-        loader.uncacheCubes();
     }
 
     /**

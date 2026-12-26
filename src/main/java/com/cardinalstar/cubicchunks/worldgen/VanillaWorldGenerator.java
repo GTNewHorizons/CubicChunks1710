@@ -350,9 +350,6 @@ public class VanillaWorldGenerator implements IWorldGenerator, IPreloadFailureDe
         try {
             WorldgenHangWatchdog.startWorldGen();
 
-            // Cache the affected cubes for this vanilla chunk
-            loader.cacheCubes(getRelevantCubes(cx, cy, cz));
-
             for (Vector3ic v : getCubesToPopulate(cx, cy, cz)) {
                 Cube center = loader.getCube(v.x(), v.y(), v.z(), Requirement.GENERATE);
 
@@ -391,7 +388,6 @@ public class VanillaWorldGenerator implements IWorldGenerator, IPreloadFailureDe
             CubicChunks.LOGGER.error("Could not run non-vanilla population for cube {},{},{}", cx, cy, cz, t);
         } finally {
             WorldgenHangWatchdog.endWorldGen();
-            loader.uncacheCubes();
         }
     }
 

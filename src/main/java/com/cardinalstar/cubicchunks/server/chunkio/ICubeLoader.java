@@ -30,21 +30,22 @@ public interface ICubeLoader extends Flushable, Closeable {
     /// Notifies this loader that a cube was generated further, either by a populator or something else.
     void onCubeGenerated(Cube cube);
 
-    void cacheCubes(int x, int y, int z, int spanx, int spany, int spanz);
+    @Deprecated
+    default void cacheCubes(int x, int y, int z, int spanx, int spany, int spanz) {
+
+    }
 
     void setNow(long now);
 
+    @Deprecated
     default void cacheCubes(Box box) {
-        cacheCubes(
-            box.getX1(),
-            box.getY1(),
-            box.getZ1(),
-            box.getX2() - box.getX1() + 1,
-            box.getY2() - box.getY1() + 1,
-            box.getZ2() - box.getZ1() + 1);
+
     }
 
-    void uncacheCubes();
+    @Deprecated
+    default void uncacheCubes() {
+
+    }
 
     void unloadCube(int x, int y, int z);
 
