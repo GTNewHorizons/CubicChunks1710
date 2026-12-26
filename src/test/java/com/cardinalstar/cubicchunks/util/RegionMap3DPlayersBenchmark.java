@@ -158,7 +158,12 @@ public class RegionMap3DPlayersBenchmark {
         long timerOverhead = timerOverhead();
 
         StringBuilder report = new StringBuilder();
-        report.append(String.format(Locale.ROOT, "%n%s (ns/lookup, timer overhead %d ns/burst removed)%n", NAMES[impl], timerOverhead));
+        report.append(
+            String.format(
+                Locale.ROOT,
+                "%n%s (ns/lookup, timer overhead %d ns/burst removed)%n",
+                NAMES[impl],
+                timerOverhead));
         report.append(String.format(Locale.ROOT, "%-10s%12s%12s%n", "players", "clean", "polluted"));
 
         long sink = 0;
