@@ -22,8 +22,6 @@ import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.MetaKey;
 import com.cardinalstar.cubicchunks.api.XYZAddressable;
-import com.cardinalstar.cubicchunks.api.XYZMap;
-import com.cardinalstar.cubicchunks.api.XZMap;
 import com.cardinalstar.cubicchunks.api.event.ColumnEvent;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent;
 import com.cardinalstar.cubicchunks.api.world.storage.ICubicStorage;
@@ -31,8 +29,8 @@ import com.cardinalstar.cubicchunks.api.worldgen.GenerationResult;
 import com.cardinalstar.cubicchunks.api.worldgen.IWorldGenerator;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.server.CubicPlayerManager;
-import com.cardinalstar.cubicchunks.util.Array3D;
 import com.cardinalstar.cubicchunks.util.CubePos;
+import com.cardinalstar.cubicchunks.util.RegionMap3D;
 import com.cardinalstar.cubicchunks.util.XZAddressable;
 import com.cardinalstar.cubicchunks.world.CubicChunksSavedData;
 import com.cardinalstar.cubicchunks.world.api.ICubeProviderServer.Requirement;
@@ -55,15 +53,14 @@ public class CubeLoaderServer implements ICubeLoader {
     private final IWorldGenerator generator;
     private final CubeLoaderCallback callback;
 
-    private final XYZMap<CubeInfo> cubes = new XYZMap<>();
-    private final XZMap<ColumnInfo> columns = new XZMap<>();
+    // Holds both the cubes and the columns
+    private final RegionMap3D<CubeInfo, ColumnInfo> worldData = new RegionMap3D<>();
 
     private int pauseLoadCalls;
     private final List<Pair<Cube, CubeInitLevel>> pendingCubeGenerates = new ArrayList<>();
     private final List<Cube> pendingCubeLoads = new ArrayList<>();
     private final List<Chunk> pendingColumnLoads = new ArrayList<>();
 
-    private Array3D<Cube> cache;
     @Setter
     private long now;
     // Set once a GC sees loaded cubes or columns, so the dimension is unloaded when it becomes empty
@@ -85,7 +82,7 @@ public class CubeLoaderServer implements ICubeLoader {
         this.cubeIO = new CubeIO(
             storage,
             generator instanceof IPreloadFailureDelegate delegate ? delegate : null,
-            pos -> cubes.get(pos.getX(), pos.getY(), pos.getZ()) != null);
+            pos -> worldData.get(pos.getX(), pos.getY(), pos.getZ()) != null);
         this.generator = generator;
         this.callback = callback;
 
@@ -147,21 +144,21 @@ public class CubeLoaderServer implements ICubeLoader {
 
         for (var cube : new ArrayList<>(column.containedCubes)) {
             cube.onCubeUnloaded();
-            cubes.remove(cube);
+            worldData.remove(cube.getX(), cube.getY(), cube.getZ());
         }
 
-        columns.remove(column);
+        worldData.removeColumn(column.getX(), column.getZ());
 
         column.onColumnUnloaded();
     }
 
     private ColumnInfo getColumnInfo(int x, int z, Requirement effort) {
-        ColumnInfo column = columns.get(x, z);
+        ColumnInfo column = worldData.getColumn(x, z);
 
         if (effort == Requirement.GET_CACHED) return column;
 
         if (column == null) {
-            columns.put(column = new ColumnInfo(x, z));
+            worldData.putColumn(x, z, column = new ColumnInfo(x, z));
         }
 
         boolean success;
@@ -173,37 +170,17 @@ public class CubeLoaderServer implements ICubeLoader {
         }
 
         if (column.column == null) {
-            columns.remove(column);
+            worldData.removeColumn(x, z);
         }
 
         return success ? column : null;
     }
 
-    private Cube lastCube;
-
     @Override
     public Cube getLoadedCube(int x, int y, int z) {
-        if (cache != null) {
-            Cube cube = cache.get(x, y, z);
+        CubeInfo info = worldData.get(x, y, z);
 
-            if (cube != null) return cube;
-        } else {
-            if (lastCube != null && lastCube.getX() == x && lastCube.getY() == y && lastCube.getZ() == z) {
-                return lastCube;
-            }
-        }
-
-        CubeInfo info = cubes.get(x, y, z);
-
-        Cube cube = info == null ? null : info.cube;
-
-        if (cache == null) {
-            lastCube = cube;
-        } else {
-            cache.set(x, y, z, cube);
-        }
-
-        return cube;
+        return info == null ? null : info.cube;
     }
 
     @Override
@@ -215,18 +192,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
     @Override
     public Cube getCube(int x, int y, int z, Requirement effort) {
-        if (cache != null) {
-            Cube cube = cache.get(x, y, z);
-
-            if (cube != null && cube.getInitLevel()
-                .ordinal()
-                >= CubeInitLevel.fromRequirement(effort)
-                    .ordinal()) {
-                return cube;
-            }
-        }
-
-        CubeInfo cubeInfo = cubes.get(x, y, z);
+        CubeInfo cubeInfo = worldData.get(x, y, z);
 
         Cube loaded = cubeInfo != null ? cubeInfo.cube : null;
 
@@ -236,7 +202,7 @@ public class CubeLoaderServer implements ICubeLoader {
         if (effort == Requirement.GET_CACHED) return null;
 
         if (cubeInfo == null) {
-            cubes.put(cubeInfo = new CubeInfo(x, y, z));
+            worldData.put(x, y, z, cubeInfo = new CubeInfo(x, y, z));
         }
 
         boolean changed = cubeInfo.updateInitLevel();
@@ -252,15 +218,11 @@ public class CubeLoaderServer implements ICubeLoader {
         changed |= cubeInfo.updateInitLevel();
 
         if (cubeInfo.cube == null) {
-            cubes.remove(cubeInfo);
+            worldData.remove(x, y, z);
         } else {
             if (success && changed) {
                 invokeGenerateCallback(cubeInfo.cube, cubeInfo.getInitLevel());
             }
-        }
-
-        if (success && cache != null) {
-            cache.set(x, y, z, cubeInfo.cube);
         }
 
         if (success) {
@@ -281,16 +243,6 @@ public class CubeLoaderServer implements ICubeLoader {
         }
     }
 
-    @Override
-    public void cacheCubes(int x, int y, int z, int spanx, int spany, int spanz) {
-        cache = new Array3D<>(spanx, spany, spanz, x, y, z, new Cube[spanx * spany * spanz]);
-    }
-
-    @Override
-    public void uncacheCubes() {
-        cache = null;
-    }
-
     public void preloadColumn(ChunkCoordIntPair pos) {
         cubeIO.preloadColumn(pos);
     }
@@ -301,15 +253,9 @@ public class CubeLoaderServer implements ICubeLoader {
 
     @Override
     public void unloadCube(int x, int y, int z) {
-        CubeInfo info = cubes.remove(x, y, z);
+        CubeInfo info = worldData.remove(x, y, z);
 
         if (info != null) {
-            if (lastCube == info.cube) {
-                lastCube = null;
-            }
-            if (cache != null) {
-                cache.set(x, y, z, null);
-            }
             info.onCubeUnloaded();
         }
     }
@@ -318,7 +264,7 @@ public class CubeLoaderServer implements ICubeLoader {
     public void save(boolean saveAll) {
         boolean processedLighting = false;
 
-        for (CubeInfo cube : cubes) {
+        for (CubeInfo cube : worldData) {
             if (cube.cube != null && cube.cube.needsSaving(saveAll)) {
                 if (!processedLighting) {
                     // make sure all light updates are processed
@@ -332,7 +278,7 @@ public class CubeLoaderServer implements ICubeLoader {
             }
         }
 
-        for (ColumnInfo column : columns) {
+        for (ColumnInfo column : worldData.columns()) {
             if (column.column != null && column.column.needsSaving(saveAll)) {
                 cubeIO.saveColumn(column.pos, column.column);
             }
@@ -343,7 +289,7 @@ public class CubeLoaderServer implements ICubeLoader {
     public void saveColumn(Chunk column) {
         if (column == null) return;
 
-        ColumnInfo columnInfo = columns.get(column.xPosition, column.zPosition);
+        ColumnInfo columnInfo = worldData.getColumn(column.xPosition, column.zPosition);
 
         if (columnInfo == null) return;
 
@@ -362,7 +308,7 @@ public class CubeLoaderServer implements ICubeLoader {
     public void saveCube(Cube cube) {
         if (cube == null || cube instanceof BlankCube) return;
 
-        CubeInfo cubeInfo = cubes.get(cube.getX(), cube.getY(), cube.getZ());
+        CubeInfo cubeInfo = worldData.get(cube.getX(), cube.getY(), cube.getZ());
 
         if (cubeInfo == null) return;
 
@@ -386,14 +332,14 @@ public class CubeLoaderServer implements ICubeLoader {
 
         List<CubePos> pendingCubeUnloads = new ArrayList<>();
 
-        int startCubes = cubes.getSize();
-        int startCols = columns.getSize();
+        int startCubes = worldData.getCubeCount();
+        int startCols = worldData.getColumnCount();
 
         if (startCubes > 0 || startCols > 0) hadContent = true;
 
         final long expiry = now - CUBE_GC_EXPIRY;
 
-        for (CubeInfo cubeInfo : cubes) {
+        for (CubeInfo cubeInfo : worldData) {
             Cube cube = cubeInfo.cube;
 
             if (cube == null || cubeInfo.lastAccess > expiry) continue;
@@ -415,11 +361,11 @@ public class CubeLoaderServer implements ICubeLoader {
             unloadCube(pos.getX(), pos.getY(), pos.getZ());
         }
 
-        int autoCols = columns.getSize();
+        int autoCols = worldData.getColumnCount();
 
         List<ColumnInfo> pendingColumnUnloads = new ArrayList<>();
 
-        for (ColumnInfo columnInfo : columns) {
+        for (ColumnInfo columnInfo : worldData.columns()) {
             Chunk column = columnInfo.column;
 
             if (column == null) continue;
@@ -450,10 +396,10 @@ public class CubeLoaderServer implements ICubeLoader {
             "Garbage collected {} columns ({} -> {}) and {} cubes ({} -> {}). Removed {} columns automatically because they were empty.",
             pendingColumnUnloads.size(),
             startCols,
-            columns.getSize(),
+            worldData.getColumnCount(),
             pendingCubeUnloads.size(),
             startCubes,
-            cubes.getSize(),
+            worldData.getCubeCount(),
             startCols - autoCols);
     }
 
@@ -473,8 +419,7 @@ public class CubeLoaderServer implements ICubeLoader {
      */
     public boolean readyToUnloadDimension() {
         int dimension = world.provider.dimensionId;
-        return hadContent && cubes.getSize() == 0
-            && columns.getSize() == 0
+        return hadContent && worldData.isEmpty()
             && !world.levelSaving
             && world.playerEntities.isEmpty()
             && ForgeChunkManager.getPersistentChunksFor(world)
@@ -527,7 +472,7 @@ public class CubeLoaderServer implements ICubeLoader {
     private void handleSideEffects(GenerationResult<?> result, boolean doColumns, boolean doCubes) {
         if (doColumns) {
             for (Chunk column : result.columnSideEffects) {
-                ColumnInfo info = columns.get(column.xPosition, column.zPosition);
+                ColumnInfo info = worldData.getColumn(column.xPosition, column.zPosition);
 
                 if (info != null && info.column != null) {
                     CubicChunks.LOGGER
@@ -537,7 +482,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
                 if (info == null) {
                     info = new ColumnInfo(column.xPosition, column.zPosition);
-                    columns.put(info);
+                    worldData.putColumn(column.xPosition, column.zPosition, info);
                 }
 
                 info.source = ObjectSource.GeneratedSideEffect;
@@ -549,7 +494,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
         if (doCubes) {
             for (Cube cube : result.cubeSideEffects) {
-                CubeInfo info = cubes.get(cube.getX(), cube.getY(), cube.getZ());
+                CubeInfo info = worldData.get(cube.getX(), cube.getY(), cube.getZ());
 
                 if (info != null && info.cube != null) {
                     CubicChunks.LOGGER
@@ -559,7 +504,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
                 if (info == null) {
                     info = new CubeInfo(cube.getX(), cube.getY(), cube.getZ());
-                    cubes.put(info);
+                    worldData.put(cube.getX(), cube.getY(), cube.getZ(), info);
                 }
 
                 info.source = ObjectSource.GeneratedSideEffect;
