@@ -63,6 +63,7 @@ import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.armisael.palettized.api.ISectionProvider;
 import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.CubicChunksConfig;
 import com.cardinalstar.cubicchunks.api.IColumn;
@@ -92,7 +93,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 @SuppressWarnings("MissingOrInvalidOpcode")
 @ParametersAreNonnullByDefault
 @Mixin(value = Chunk.class, priority = 999)
-public abstract class MixinChunk implements IColumn, IColumnInternal {
+public abstract class MixinChunk implements IColumn, IColumnInternal, ISectionProvider {
 
     @Shadow
     private ExtendedBlockStorage[] storageArrays;
@@ -160,6 +161,14 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
             cachedCube = cube;
         }
         return cube.getStorage();
+    }
+
+    @Override
+    @Nullable
+    public ExtendedBlockStorage palettized$getSection(int sectionY) {
+        int minSectionY = isColumn ? blockToCube(getWorldObj().getMinHeight()) : 0;
+        int maxSectionY = isColumn ? blockToCube(getWorldObj().getMaxHeight() - 1) : storageArrays.length - 1;
+        return sectionY >= minSectionY && sectionY <= maxSectionY ? getEBS_CubicChunks(sectionY) : null;
     }
 
     // setEBS is unlikely to be used extremely frequently, no caching

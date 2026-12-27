@@ -9,7 +9,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants.NBT;
 
-import com.armisael.palettized.api.ChunkConverter;
+import com.armisael.palettized.api.IChunkConverter;
 import com.armisael.palettized.api.PalettizedSections;
 import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.util.Coords;
@@ -22,7 +22,7 @@ import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
  * states in the chunk's local column.
  */
 @ParametersAreNonnullByDefault
-public final class AnvilChunkConverter implements ChunkConverter {
+public final class CubeDataConverter implements IChunkConverter {
 
     @Override
     public String getName() {

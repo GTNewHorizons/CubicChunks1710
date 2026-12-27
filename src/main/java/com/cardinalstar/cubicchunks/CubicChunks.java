@@ -37,7 +37,7 @@ import com.cardinalstar.cubicchunks.event.handlers.ClientEventHandler;
 import com.cardinalstar.cubicchunks.event.handlers.CommonEventHandler;
 import com.cardinalstar.cubicchunks.network.NetworkChannel;
 import com.cardinalstar.cubicchunks.server.ICubicChunksServer;
-import com.cardinalstar.cubicchunks.server.chunkio.AnvilChunkConverter;
+import com.cardinalstar.cubicchunks.server.chunkio.CubeDataConverter;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
 import com.cardinalstar.cubicchunks.util.SideUtils;
 import com.cardinalstar.cubicchunks.world.worldgen.WorldGenerators;
@@ -135,7 +135,7 @@ public class CubicChunks {
                 .register(clientEventHandler);
         });
         NetworkChannel.init();
-        PalettizedChunks.registerConverter(new AnvilChunkConverter());
+        PalettizedChunks.registerConverter(new CubeDataConverter());
     }
 
     @Mod.EventHandler

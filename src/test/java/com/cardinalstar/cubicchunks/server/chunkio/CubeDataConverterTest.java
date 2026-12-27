@@ -11,7 +11,7 @@ import net.minecraftforge.common.util.Constants.NBT;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class AnvilChunkConverterTest {
+class CubeDataConverterTest {
 
     @ParameterizedTest
     @CsvSource({ "false, false, Generated", "false, true, Generated", "true, false, Populated", "true, true, Lit" })
@@ -23,7 +23,7 @@ class AnvilChunkConverterTest {
         NBTTagCompound chunkTag = new NBTTagCompound();
         chunkTag.setTag("Level", level);
 
-        AnvilChunkConverter converter = new AnvilChunkConverter();
+        CubeDataConverter converter = new CubeDataConverter();
         converter.convertChunk(-3, 5, chunkTag);
         level.removeTag("TerrainPopulated");
         converter.convertChunk(-3, 5, chunkTag);
