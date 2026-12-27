@@ -24,7 +24,6 @@ import static com.cardinalstar.cubicchunks.util.Coords.blockToCube;
 import static com.cardinalstar.cubicchunks.util.Coords.blockToLocal;
 import static com.cardinalstar.cubicchunks.util.Coords.cubeToMinBlock;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +63,7 @@ import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.armisael.palettized.api.ISectionProvider;
 import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.CubicChunksConfig;
 import com.cardinalstar.cubicchunks.api.IColumn;
@@ -71,7 +71,6 @@ import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.column.ColumnTileEntityMap;
 import com.cardinalstar.cubicchunks.world.column.CubeMap;
 import com.cardinalstar.cubicchunks.world.column.EmptyEBS;
@@ -94,7 +93,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 @SuppressWarnings("MissingOrInvalidOpcode")
 @ParametersAreNonnullByDefault
 @Mixin(value = Chunk.class, priority = 999)
-public abstract class MixinChunk implements IColumn, IColumnInternal {
+public abstract class MixinChunk implements IColumn, IColumnInternal, ISectionProvider {
 
     @Shadow
     private ExtendedBlockStorage[] storageArrays;
@@ -164,6 +163,14 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         return cube.getStorage();
     }
 
+    @Override
+    @Nullable
+    public ExtendedBlockStorage palettized$getSection(int sectionY) {
+        int minSectionY = isColumn ? blockToCube(getWorldObj().getMinHeight()) : 0;
+        int maxSectionY = isColumn ? blockToCube(getWorldObj().getMaxHeight() - 1) : storageArrays.length - 1;
+        return sectionY >= minSectionY && sectionY <= maxSectionY ? getEBS_CubicChunks(sectionY) : null;
+    }
+
     // setEBS is unlikely to be used extremely frequently, no caching
     @Unique
     private void setEBS_CubicChunks(int index, ExtendedBlockStorage ebs) {
@@ -212,10 +219,6 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         this.opacityIndex = new HeightMap3D(heightMap, actualHeight);
         // instead of redirecting access to this map, just make the map do the work
         this.chunkTileEntityMap = new ColumnTileEntityMap(this);
-
-        if (!Mods.ChunkAPI.isModLoaded()) {
-            Arrays.fill(getBiomeArray(), (byte) -1);
-        }
     }
 
     /*
@@ -1092,6 +1095,12 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
         }
         // The real top, which can be above the world's actual height. heightMap holds a capped copy for mods.
         return opacityIndex.getTopBlockY(localX, localZ);
+    }
+
+    @Override
+    public int[] getHeights() {
+        // vanilla writes into `heightMap`
+        return isColumn ? ((HeightMap3D) opacityIndex).getHeights() : heightMap.clone();
     }
 
     @Override

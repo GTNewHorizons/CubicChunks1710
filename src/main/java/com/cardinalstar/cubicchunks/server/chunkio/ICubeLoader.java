@@ -58,6 +58,6 @@ public interface ICubeLoader extends Flushable, Closeable {
 
     void trimCaches();
 
-    /** Called every server tick after {@link #setNow}. */
-    default void tickIO() {}
+    /** Call on each server tick. */
+    void tickIO();
 }

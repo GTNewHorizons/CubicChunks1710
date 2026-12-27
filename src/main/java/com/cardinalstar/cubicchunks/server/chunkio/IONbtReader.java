@@ -23,7 +23,6 @@ package com.cardinalstar.cubicchunks.server.chunkio;
 import static net.minecraftforge.common.MinecraftForge.EVENT_BUS;
 
 import java.io.IOException;
-import java.util.Arrays;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -37,7 +36,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.NibbleArray;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.common.util.Constants.NBT;
@@ -47,12 +45,9 @@ import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.IHeightMap;
 import com.cardinalstar.cubicchunks.api.event.CubeEvent.DataLoad;
-import com.cardinalstar.cubicchunks.lighting.ILightingManager;
 import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
-import com.cardinalstar.cubicchunks.mixin.early.common.AccessorExtendedBlockStorage;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
 import com.cardinalstar.cubicchunks.util.Coords;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
@@ -73,11 +68,7 @@ public class IONbtReader {
             return null;
         }
 
-        if (!Mods.ChunkAPI.isModLoaded()) {
-            readBiomes(level, column);
-        } else {
-            DataRegistryImpl.readChunkFromNBT(column, nbt);
-        }
+        DataRegistryImpl.readChunkFromNBT(column, level);
 
         readOpacityIndex(level, column);
         readPrecipitationIndex(level, column);
@@ -113,10 +104,6 @@ public class IONbtReader {
         return column;
     }
 
-    private static void readBiomes(NBTTagCompound nbt, Chunk column) {
-        System.arraycopy(nbt.getByteArray("Biomes"), 0, column.getBiomeArray(), 0, Cube.SIZE * Cube.SIZE);
-    }
-
     private static void readOpacityIndex(NBTTagCompound nbt, Chunk chunk) {
         IHeightMap hmap = ((IColumn) chunk).getOpacityIndex();
         HeightMap3D heightMap3D = (HeightMap3D) hmap;
@@ -141,10 +128,11 @@ public class IONbtReader {
     }
 
     static CubeInitLevel getCubeInitLevel(NBTTagCompound nbt) {
-        NBTTagCompound level = nbt.getCompoundTag("Level");
+        if (!hasState(nbt)) return CubeInitLevel.Populated;
 
-        short population = level.getShort("population");
-        boolean initLightDone = level.getBoolean("initLightDone");
+        ByteBuf state = Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"));
+        short population = state.readShort();
+        boolean initLightDone = state.readBoolean();
 
         if (population != Cube.POP_ALL) return CubeInitLevel.Generated;
 
@@ -167,69 +155,35 @@ public class IONbtReader {
         }
 
         World world = column.worldObj;
-        NBTTagCompound level = nbt.getCompoundTag("Level");
-
-        // check the version number
-        byte version = level.getByte("v");
-        if (version != 1) {
-            throw new IllegalArgumentException(
-                String.format("Cube at CubePos:(%d, %d, %d), has wrong version! %d", cubeX, cubeY, cubeZ, version));
-        }
-
-        // check the coordinates
-        int xCheck = level.getInteger("x");
-        int yCheck = level.getInteger("y");
-        int zCheck = level.getInteger("z");
-
-        if (xCheck != cubeX || yCheck != cubeY || zCheck != cubeZ) {
-            throw new IOException(
-                String.format(
-                    "Cube is corrupted! Expected (%d,%d,%d) but got (%d,%d,%d). Cube will be regenerated.",
-                    cubeX,
-                    cubeY,
-                    cubeZ,
-                    xCheck,
-                    yCheck,
-                    zCheck));
-        }
 
         // build the cube
         final Cube cube = new Cube(column, cubeY);
 
-        // set the worldgen stage
-        cube.setPopulationStatus(level.getShort("population"));
-
-        // this status will get unset again in readLightingInfo() if the lighting engine is changed (LightingInfoType).
-        cube.setInitialLightingDone(level.getBoolean("initLightDone"));
-        cube.setInHeightMap(level.getBoolean("isInHeightMap"));
-
-        NBTTagList sections = level.getTagList("Sections", NBT.TAG_COMPOUND);
-
-        // Block loading has to be done before TE loading, otherwise the TEs get deleted
-        if (sections.tagCount() > 0) {
-            NBTTagCompound section = sections.getCompoundTagAt(0);
-
-            if (Mods.ChunkAPI.isModLoaded()) {
-                section.setInteger("Y", cubeY);
-
-                ExtendedBlockStorage ebs = new ExtendedBlockStorage(
-                    Coords.cubeToMinBlock(cube.getY()),
-                    !cube.getWorld().provider.hasNoSky);
-
-                DataRegistryImpl.readSubChunkFromNBT(cube.getColumn(), ebs, section);
-
-                ebs.removeInvalidBlocks();
-                cube.setStorageFromSave(ebs);
-            } else {
-                readBlocks(section, world, cube);
-            }
+        if (hasState(nbt)) {
+            readState(cube, new CCPacketBuffer(Unpooled.wrappedBuffer(nbt.getByteArray("CubicChunks"))));
+        } else {
+            // the cube is lit again and added to the height maps. Population would change its blocks
+            CubicChunks.LOGGER.error("Cube {},{},{} was saved without its state", cubeX, cubeY, cubeZ);
+            cube.setPopulationStatus(Cube.POP_ALL);
         }
 
-        readBiomes(cube, level);
-        readEntities(level, world, cube);
-        readTileEntities(level, world, cube);
-        readScheduledBlockTicks(level, world);
-        readLightingInfo(cube, level, world);
+        // Block loading has to be done before TE loading, otherwise the TEs get deleted
+        if (nbt.hasKey("Palettized", NBT.TAG_BYTE_ARRAY)) {
+            nbt.setInteger("Y", cubeY);
+
+            ExtendedBlockStorage ebs = new ExtendedBlockStorage(
+                Coords.cubeToMinBlock(cube.getY()),
+                !cube.getWorld().provider.hasNoSky);
+
+            DataRegistryImpl.readSubChunkFromNBT(cube.getColumn(), ebs, nbt);
+
+            ebs.removeInvalidBlocks();
+            cube.setStorageFromSave(ebs);
+        }
+
+        readEntities(nbt, world, cube);
+        readTileEntities(nbt, world, cube);
+        readScheduledBlockTicks(nbt, world);
 
         cube.getColumn()
             .preCacheCube(cube);
@@ -239,68 +193,17 @@ public class IONbtReader {
         return cube;
     }
 
-    /** Sets a client cube's blocks and biomes from what the server sent; {@code null} makes it an empty cube. */
-    static void readClientPart(Cube cube, @Nullable NBTTagCompound root) {
-        NBTTagCompound level = root == null ? new NBTTagCompound() : root.getCompoundTag("Level");
-        NBTTagList sections = level.getTagList("Sections", NBT.TAG_COMPOUND);
-
-        if (sections.tagCount() > 0) {
-            NBTTagCompound section = sections.getCompoundTagAt(0);
-
-            if (Mods.ChunkAPI.isModLoaded()) {
-                section.setInteger("Y", cube.getY());
-
-                ExtendedBlockStorage ebs = new ExtendedBlockStorage(
-                    Coords.cubeToMinBlock(cube.getY()),
-                    !cube.getWorld().provider.hasNoSky);
-
-                DataRegistryImpl.readSubChunkFromNBT(cube.getColumn(), ebs, section);
-
-                // a palettized section comes with the counts of its palette (CubeBundleCodec.setBlockCounts)
-                if (section.hasKey(CubeBundleCodec.BLOCK_REFS, NBT.TAG_INT)
-                    && section.hasKey(CubeBundleCodec.TICK_REFS, NBT.TAG_INT)) {
-                    ((AccessorExtendedBlockStorage) ebs)
-                        .setBlockRefCount(section.getInteger(CubeBundleCodec.BLOCK_REFS));
-                    ((AccessorExtendedBlockStorage) ebs).setTickRefCount(section.getInteger(CubeBundleCodec.TICK_REFS));
-                } else {
-                    ebs.removeInvalidBlocks();
-                }
-                cube.setStorageFromSave(ebs);
-            } else {
-                readBlocks(section, cube.getWorld(), cube);
-            }
-        } else {
-            cube.setStorageFromSave(null);
-        }
-
-        if (level.hasKey("Biomes")) {
-            readBiomes(cube, level);
-        } else {
-            // the "no biomes" flag
-            cube.readBiomeArray(new CCPacketBuffer(Unpooled.wrappedBuffer(new byte[1])));
-        }
+    private static boolean hasState(NBTTagCompound nbt) {
+        return nbt.hasKey("CubicChunks", NBT.TAG_BYTE_ARRAY);
     }
 
-    private static void readBlocks(NBTTagCompound section, World world, Cube cube) {
-        ExtendedBlockStorage ebs = new ExtendedBlockStorage(
-            Coords.cubeToMinBlock(cube.getY()),
-            !cube.getWorld().provider.hasNoSky);
-
-        ebs.setBlockLSBArray(section.getByteArray("Blocks"));
-        if (section.hasKey("Add")) {
-            ebs.setBlockMSBArray(new NibbleArray(section.getByteArray("Add"), 4));
-        }
-
-        ebs.setBlockMetadataArray(new NibbleArray(section.getByteArray("Data"), 4));
-
-        ebs.setBlocklightArray(new NibbleArray(section.getByteArray("BlockLight"), 4));
-
-        if (!world.provider.hasNoSky) {
-            ebs.setSkylightArray(new NibbleArray(section.getByteArray("SkyLight"), 4));
-        }
-
-        ebs.removeInvalidBlocks();
-        cube.setStorageFromSave(ebs);
+    private static void readState(Cube cube, CCPacketBuffer in) {
+        cube.setPopulationStatus(in.readShort());
+        cube.setInitialLightingDone(in.readBoolean());
+        cube.setInHeightMap(in.readBoolean());
+        ((ICubicWorldInternal) cube.getWorld()).getLightingManager()
+            .readLightData(cube, in);
+        cube.readBiomeArray(in);
     }
 
     private static void readEntities(NBTTagCompound cubeNbt, World world, Cube cube) {// entities
@@ -410,35 +313,6 @@ public class IONbtReader {
                 block,
                 nbtScheduledTick.getInteger("t"),
                 nbtScheduledTick.getInteger("p"));
-        }
-    }
-
-    private static void readLightingInfo(Cube cube, NBTTagCompound nbt, World world) {
-        ILightingManager lightingManager = ((ICubicWorldInternal) cube.getWorld()).getLightingManager();
-        String id = lightingManager.getId();
-        String savedId = nbt.getString("LightingInfoType");
-        if (!id.equals(savedId)) {
-            cube.setInitialLightingDone(false);
-            ExtendedBlockStorage storage = cube.getStorage();
-            if (storage != null) {
-                // noinspection ConstantConditions
-                if (storage.getSkylightArray() != null) {
-                    Arrays.fill(storage.getSkylightArray().data, (byte) 0);
-                }
-                Arrays.fill(storage.getBlocklightArray().data, (byte) 0);
-            }
-            lightingManager.readFromNbt(cube, new NBTTagCompound());
-            return;
-        }
-        NBTTagCompound lightingInfo = nbt.getCompoundTag("LightingInfo");
-        lightingManager.readFromNbt(cube, lightingInfo);
-    }
-
-    private static void readBiomes(Cube cube, NBTTagCompound nbt) {// biomes
-        if (nbt.hasKey("Biomes")) {
-            ByteBuf data = Unpooled.wrappedBuffer(nbt.getByteArray("Biomes"));
-
-            cube.readBiomeArray(new CCPacketBuffer(data));
         }
     }
 }

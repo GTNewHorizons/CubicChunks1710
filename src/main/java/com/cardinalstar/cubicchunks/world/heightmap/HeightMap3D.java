@@ -43,6 +43,9 @@ public class HeightMap3D implements IHeightMap {
     @Nullable
     private VanillaHeightMap vanilla;
     private final int worldActualHeight;
+    // null after a top block changed. The entries of an array that `getHeights()` returned never change
+    @Nullable
+    private int[] heights;
 
     public HeightMap3D(int[] vanilla, int worldActualHeight) {
         this(worldActualHeight);
@@ -83,7 +86,7 @@ public class HeightMap3D implements IHeightMap {
         YIntervalTree tree = this.heightmap.get(localX, localZ);
 
         if (tree.set(blockY, occluded)) {
-            updateVanilla(localX, localZ, tree);
+            updateHeights(localX, localZ, tree);
             return true;
         }
         return false;
@@ -114,12 +117,16 @@ public class HeightMap3D implements IHeightMap {
         }
 
         if (changed) {
-            updateVanilla(localX, localZ, tree);
+            updateHeights(localX, localZ, tree);
         }
         return changed;
     }
 
-    private void updateVanilla(int localX, int localZ, YIntervalTree tree) {
+    private void updateHeights(int localX, int localZ, YIntervalTree tree) {
+        if (heights != null && heights[localZ << 4 | localX] != tree.getTopY() + 1) {
+            heights = null;
+        }
+
         if (vanilla == null) {
             return;
         }
@@ -137,6 +144,20 @@ public class HeightMap3D implements IHeightMap {
     public int getTopBlockY(int localX, int localZ) {
         return this.heightmap.get(localX, localZ)
             .getTopY();
+    }
+
+    /**
+     * Returns the top block Y + 1 of each block column {@code z << 4 | x}. The same array is returned until a top block
+     * changes. Don't write into the array.
+     */
+    public int[] getHeights() {
+        if (heights == null) {
+            heights = new int[heightmap.data().length];
+            for (int i = 0; i < heights.length; i++) {
+                heights[i] = heightmap.data()[i].getTopY() + 1;
+            }
+        }
+        return heights;
     }
 
     public byte[] getData() {
@@ -159,7 +180,7 @@ public class HeightMap3D implements IHeightMap {
         YIntervalTree tree = this.heightmap.data()[i];
         tree.readData(buffer);
 
-        updateVanilla(localX, localZ, tree);
+        updateHeights(localX, localZ, tree);
     }
 
     public void readData(CCPacketBuffer buffer) {
@@ -206,7 +227,7 @@ public class HeightMap3D implements IHeightMap {
         YIntervalTree tree = this.heightmap.data()[localZ << 4 | localX];
         tree.readCompact(buffer);
 
-        updateVanilla(localX, localZ, tree);
+        updateHeights(localX, localZ, tree);
     }
 
     public void readCompact(CCPacketBuffer buffer) {

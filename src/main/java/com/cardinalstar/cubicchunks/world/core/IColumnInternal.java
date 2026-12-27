@@ -23,6 +23,7 @@ package com.cardinalstar.cubicchunks.world.core;
 
 import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.network.CCPacketBuffer;
+import com.cardinalstar.cubicchunks.world.heightmap.HeightMap3D;
 import com.cardinalstar.cubicchunks.world.heightmap.PrecipitationHeightMap;
 
 public interface IColumnInternal extends IColumn {
@@ -37,6 +38,12 @@ public interface IColumnInternal extends IColumn {
      * @return the Y coordinate of the top non-transparent block
      */
     int getTopYWithStaging(int localX, int localZ);
+
+    /**
+     * Returns the {@link HeightMap3D#getHeights} of the column. The heights in {@code Chunk.heightMap} are capped at
+     * the world's actual height.
+     */
+    int[] getHeights();
 
     void writeHeightmapDataForClient(CCPacketBuffer out);
 

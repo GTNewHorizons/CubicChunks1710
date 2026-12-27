@@ -37,7 +37,6 @@ import com.cardinalstar.cubicchunks.client.CubeProviderClient;
 import com.cardinalstar.cubicchunks.mixin.early.common.AccessorS23PacketBlockChange;
 import com.cardinalstar.cubicchunks.util.AddressTools;
 import com.cardinalstar.cubicchunks.util.CubePos;
-import com.cardinalstar.cubicchunks.util.Mods;
 import com.cardinalstar.cubicchunks.world.cube.BlankCube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.falsepattern.chunk.internal.DataRegistryImpl;
@@ -89,9 +88,7 @@ public class PacketEncoderCubeBlockChange extends CCPacketEncoder<PacketEncoderC
             change.field_148883_d = cube.getBlock(x, y, z);
             change.field_148884_e = cube.getBlockMetadata(x, y, z);
 
-            if (Mods.ChunkAPI.isModLoaded()) {
-                DataRegistryImpl.writeBlockToPacket(cube.getColumn(), wX, wY, wZ, change);
-            }
+            DataRegistryImpl.writeBlockToPacket(cube.getColumn(), wX, wY, wZ, change);
 
             updates.add(change);
         }

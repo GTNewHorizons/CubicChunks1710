@@ -12,7 +12,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;
 
 import com.cardinalstar.cubicchunks.network.PacketEncoderCube.PacketCube;
@@ -25,7 +24,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelPipeline;
 
 /**
- * Decodes the client data of cube packets (decompression and NBT) on other threads as soon as they arrive on the
+ * Decodes the client data of cube packets (decompression) on other threads as soon as they arrive on the
  * network thread. Minecraft queues packets and handles them on the client thread in order, which then only applies the
  * already decoded data ({@link #take}). Sits in the connection's pipeline between FML's dispatcher, which turns custom
  * payloads into {@link FMLProxyPacket}s, and the queue ({@code packet_handler}). Without it, or for a cube it did not
@@ -43,7 +42,7 @@ public final class CubePredecoder extends ChannelInboundHandlerAdapter {
     });
 
     /** Decoding started for packets the client thread has not handled yet; weak, so dropped packets do not stay. */
-    private static final Map<FMLProxyPacket, Future<NBTTagCompound>> DECODING = Collections
+    private static final Map<FMLProxyPacket, Future<byte[]>> DECODING = Collections
         .synchronizedMap(new WeakHashMap<>());
 
     private static final PacketEncoderCube CUBES = new PacketEncoderCube();
@@ -79,7 +78,7 @@ public final class CubePredecoder extends ChannelInboundHandlerAdapter {
 
     /** The decoding started for this packet, if any; only once. */
     @Nullable
-    static Future<NBTTagCompound> take(FMLProxyPacket packet) {
+    static Future<byte[]> take(FMLProxyPacket packet) {
         return DECODING.remove(packet);
     }
 
@@ -88,7 +87,7 @@ public final class CubePredecoder extends ChannelInboundHandlerAdapter {
      * the wait is interrupted (the caller then decodes itself). A failed decoding throws its exception.
      */
     @Nullable
-    static NBTTagCompound join(Future<NBTTagCompound> decoding) throws IOException {
+    static byte[] join(Future<byte[]> decoding) throws IOException {
         try {
             return decoding.get();
         } catch (InterruptedException e) {
