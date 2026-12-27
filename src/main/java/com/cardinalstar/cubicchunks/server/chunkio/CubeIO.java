@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.WorldServer;
@@ -156,7 +157,10 @@ public class CubeIO implements ICubeIO {
                 });
                 if (ex == null) ex = cubeFailure;
 
-                if (sync) {
+                // a stopping server closes the Palettized files, and Palettized forces closed files to disk
+                boolean isServerRunning = MinecraftServer.getServer()
+                    .isServerRunning();
+                if (sync && isServerRunning) {
                     try {
                         PalettizedChunks.flush(dimensionFolder);
                     } catch (IOException e) {
