@@ -737,9 +737,7 @@ public class Cube implements ICube {
         }
 
         // tell the world to forget about tile entities
-        for (TileEntity tileEntity : this.cubeTileEntityMap.values()) {
-            this.world.func_147457_a(tileEntity);
-        }
+        ((ICubicWorldInternal) this.world).unloadTileEntities(this.cubeTileEntityMap.values());
     }
 
     @Override

@@ -20,9 +20,12 @@
  */
 package com.cardinalstar.cubicchunks.mixin.api;
 
+import java.util.Collection;
+
 import javax.annotation.ParametersAreNonnullByDefault;
 
 import net.minecraft.block.Block;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
@@ -79,6 +82,9 @@ public interface ICubicWorldInternal extends ICubicWorld {
     void fakeWorldHeight(int height);
 
     void setHeightBounds(int minHeight, int maxHeight);
+
+    /** Drops the tile entities of an unloaded cube before the next tile entity update and marks them as invalid. */
+    void unloadTileEntities(Collection<TileEntity> tileEntities);
 
     default BlockPos getTopSolidOrLiquidBlockVanilla(int x, int y, int z) {
         Chunk chunk = ((World) this).getChunkFromBlockCoords(x, y);

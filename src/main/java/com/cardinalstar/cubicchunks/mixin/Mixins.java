@@ -199,6 +199,10 @@ public enum Mixins implements IMixins {
         new MixinBuilder("Redirecting some things to use Y values.").addCommonMixins("common.MixinWorld_Tick")
             .setPhase(Phase.EARLY)
             .setApplyIf(() -> true)),
+    MIXIN_WORLD_UNLOADED_TILE_ENTITIES(new MixinBuilder("Marking the tile entities of unloaded cubes as invalid.")
+        .addCommonMixins("common.AccessorTileEntity", "common.MixinWorld_UnloadedTileEntities")
+        .setPhase(Phase.EARLY)
+        .setApplyIf(() -> true)),
     MIXIN_MAP_GEN(new MixinBuilder("Misc patches to pass Worlds around to various map gen objects")
         .addCommonMixins("common.MixinChunkProviderHell", "common.MixinMapGenBase")
         .setPhase(Phase.EARLY)
