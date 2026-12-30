@@ -145,9 +145,9 @@ public class CubeLoaderServer implements ICubeLoader {
 
         column.column.onChunkUnload();
 
-        for (var cube : new ArrayList<>(column.containedCubes)) {
-            cube.onCubeUnloaded();
-            cubes.remove(cube);
+        // Handlers of the chunk unload event may have loaded cubes again (BuildCraft's map reads the whole chunk)
+        for (CubeInfo cube : new ArrayList<>(column.containedCubes)) {
+            unloadCube(cube);
         }
 
         columns.remove(column);
@@ -301,17 +301,35 @@ public class CubeLoaderServer implements ICubeLoader {
 
     @Override
     public void unloadCube(int x, int y, int z) {
-        CubeInfo info = cubes.remove(x, y, z);
+        CubeInfo info = cubes.get(x, y, z);
 
         if (info != null) {
-            if (lastCube == info.cube) {
-                lastCube = null;
+            unloadCube(info);
+
+            if (info.column.containedCubes.isEmpty()) {
+                unloadColumn(info.column);
             }
-            if (cache != null) {
-                cache.set(x, y, z, null);
-            }
-            info.onCubeUnloaded();
         }
+    }
+
+    private void unloadCube(CubeInfo info) {
+        // Like vanilla, the unload handlers and the save run while the cube is still loaded: they can read it without
+        // loading it again, and what the handlers change is saved
+        info.cube.onCubeUnload();
+
+        if (info.isInitedTo(CubeInitLevel.Generated)) {
+            cubeIO.saveCube(info.pos, info.cube, true);
+        }
+
+        cubes.remove(info);
+
+        if (lastCube == info.cube) {
+            lastCube = null;
+        }
+        if (cache != null) {
+            cache.set(info.getX(), info.getY(), info.getZ(), null);
+        }
+        info.onCubeUnloaded();
     }
 
     @Override
@@ -436,7 +454,8 @@ public class CubeLoaderServer implements ICubeLoader {
         }
 
         for (ColumnInfo column : pendingColumnUnloads) {
-            unloadColumn(column);
+            // the unload handlers of another column may have loaded cubes in this one
+            if (column.containedCubes.isEmpty()) unloadColumn(column);
         }
 
         // Like Forge's ChunkProviderServer: once a dimension that had cubes or columns is empty, does not keep its
@@ -970,19 +989,10 @@ public class CubeLoaderServer implements ICubeLoader {
         }
 
         public void onCubeUnloaded() {
-            if (this.isInitedTo(CubeInitLevel.Generated)) {
-                cubeIO.saveCube(pos, cube, true);
-            }
-
             ((IColumn) column.column).removeCube(getY());
             column.containedCubes.remove(this);
 
-            cube.onCubeUnload();
             callback.onCubeUnloaded(cube);
-
-            if (column.containedCubes.isEmpty()) {
-                unloadColumn(column);
-            }
         }
 
         private void ensureColumn(Requirement effort) {
