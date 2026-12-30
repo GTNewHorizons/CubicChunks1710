@@ -44,6 +44,7 @@ import com.cardinalstar.cubicchunks.event.handlers.ClientEventHandler;
 import com.cardinalstar.cubicchunks.event.handlers.CommonEventHandler;
 import com.cardinalstar.cubicchunks.network.NetworkChannel;
 import com.cardinalstar.cubicchunks.server.ICubicChunksServer;
+import com.cardinalstar.cubicchunks.server.LoadBudget;
 import com.cardinalstar.cubicchunks.server.chunkio.RegionCubeStorage;
 import com.cardinalstar.cubicchunks.server.chunkio.StartupRegionCompaction;
 import com.cardinalstar.cubicchunks.util.CompatHandler;
@@ -139,6 +140,9 @@ public class CubicChunks {
         FMLCommonHandler.instance()
             .bus()
             .register(eventHandler);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(LoadBudget.INSTANCE);
         SideUtils.runForClient(() -> () -> {
             ClientEventHandler clientEventHandler = new ClientEventHandler();
             MinecraftForge.EVENT_BUS.register(clientEventHandler);

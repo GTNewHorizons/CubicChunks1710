@@ -106,8 +106,6 @@ public class CubeProviderServer extends ChunkProviderServer
     private final Map<ChunkCoordIntPair, EagerCubeLoadContainer> eagerLoads = new Object2ObjectOpenHashMap<>();
     private final List<ChunkCoordIntPair> eagerLoadOrder = new ArrayList<>();
 
-    private static final int MAX_NS_SPENT_LOADING = 10_000_000;
-
     private int loadedColumns, loadedCubes;
     private long lastTickEnd = 0, loadTimeAccumulator;
 
@@ -323,10 +321,12 @@ public class CubeProviderServer extends ChunkProviderServer
 
         long start = System.nanoTime();
 
+        LoadBudget budget = LoadBudget.INSTANCE;
+        budget.startDimension(worldObj.provider.dimensionId);
         int processed = 0;
         int startCols = eagerLoadOrder.size();
 
-        while ((System.nanoTime() - start) < MAX_NS_SPENT_LOADING && !eagerLoadOrder.isEmpty()) {
+        while (!eagerLoadOrder.isEmpty()) {
             ChunkCoordIntPair coord = eagerLoadOrder.get(eagerLoadOrder.size() - 1);
 
             EagerCubeLoadContainer container = eagerLoads.get(coord);
@@ -340,8 +340,14 @@ public class CubeProviderServer extends ChunkProviderServer
             Iterator<EagerCubeLoadRequest> cubeIter = container.cubes.values()
                 .iterator();
 
-            while ((System.nanoTime() - start) < MAX_NS_SPENT_LOADING && cubeIter.hasNext()) {
+            while (cubeIter.hasNext()) {
                 EagerCubeLoadRequest request = cubeIter.next();
+
+                Cube loaded = getLoadedCube(request.getX(), request.getY(), request.getZ());
+                boolean populated = loaded != null && loaded.isFullyPopulated();
+
+                long requestStart = System.nanoTime();
+                if (!budget.allows(requestStart, start, populated)) break;
 
                 cubeIter.remove();
                 request.completed = true;
@@ -356,6 +362,8 @@ public class CubeProviderServer extends ChunkProviderServer
                     .getCube(request.pos.getX(), request.pos.getY(), request.pos.getZ(), request.effort);
 
                 cubeLoader.unpauseLoadCalls();
+
+                budget.spent(System.nanoTime() - requestStart, populated);
 
                 CubeInitLevel actual = cube == null ? CubeInitLevel.None : cube.getInitLevel();
                 CubeInitLevel wanted = CubeInitLevel.fromRequirement(request.effort);
@@ -382,6 +390,7 @@ public class CubeProviderServer extends ChunkProviderServer
         long end = System.nanoTime();
         long delta = end - start;
 
+        budget.endDimension(worldObj.provider.dimensionId, delta);
         loadTimeAccumulator += delta;
 
         if ((loadedColumns > 0 || loadedCubes > 0) && (end - lastTickEnd) > 10e9) {
@@ -404,7 +413,7 @@ public class CubeProviderServer extends ChunkProviderServer
             loadTimeAccumulator = 0;
         }
 
-        if (delta > MAX_NS_SPENT_LOADING * 2) {
+        if (delta > Math.max(LoadBudget.MINIMUM * 2, LoadBudget.target())) {
             CubicChunks.LOGGER.warn("Spent {} ms loading the world this tick", delta / 1e6);
         }
 

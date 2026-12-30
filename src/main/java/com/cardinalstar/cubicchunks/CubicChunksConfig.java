@@ -91,6 +91,13 @@ public class CubicChunksConfig {
     @Config.RangeInt(min = 1)
     public static int maxCubesSentPerTick = 24;
 
+    @Config.LangKey("cubicchunks.config.chunk_loading_tick_target")
+    @Config.Comment("How long a server tick may get, in milliseconds, to load the cubes that players wait for. Loading takes the "
+        + "time that the rest of the tick is expected to leave, and at least 10 ms per dimension and tick. 0: always "
+        + "10 ms.")
+    @Config.RangeInt(min = 0, max = 50)
+    public static int chunkLoadingTickTarget = 40;
+
     @Config.LangKey("cubicchunks.config.enable_chunk_debugging")
     @Config.Comment("Displays coloured boxes over cubes at Y=8 for debugging purposes.")
     public static boolean enableChunkStatusDebugging = false;
